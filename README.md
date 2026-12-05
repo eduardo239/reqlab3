@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="ReqLab" width="180"></p>
+
 # ReqLab
 
 Cliente de API para desktop Windows, feito com Tauri 2, React, TypeScript e Tailwind v4.
@@ -18,8 +20,15 @@ Usa tema dark com destaques verdes em contornos e bordas.
 
 ## Publicar uma release
 
-O workflow `.github/workflows/release.yml` compila os instaladores do Windows no GitHub Actions
-e cria uma release em **rascunho** com o `.msi` e o `-setup.exe` anexados.
+O workflow `.github/workflows/release.yml` compila os instaladores no GitHub Actions e cria uma
+release em **rascunho** com todos anexados:
+
+| Sistema | Arquivos |
+| --- | --- |
+| Windows | `.msi` e `-setup.exe` |
+| Linux (x64) | `.deb` (Debian/Ubuntu/Mint), `.rpm` (Fedora/RHEL/openSUSE) e `.AppImage` (qualquer distro) |
+
+Os pacotes Linux são gerados no Ubuntu 22.04, para rodarem também em distribuições um pouco mais antigas.
 
 1. Atualize a versão em `src-tauri/tauri.conf.json`, `package.json` e `src-tauri/Cargo.toml`.
 2. Faça commit na `main` e envie uma tag com a mesma versão:
@@ -66,6 +75,16 @@ Pré-requisitos: [Node.js](https://nodejs.org) 20+, [Rust](https://rustup.rs) (t
 npm install
 npm run tauri dev      # desenvolvimento
 npm run tauri build    # gera .msi e .exe em src-tauri/target/release/bundle
+```
+
+No Linux (Ubuntu/Debian), instale antes as dependências de build e gere os pacotes:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+```
+
+```bash
+npm run tauri build -- --bundles deb,rpm,appimage
 ```
 
 `npm run dev` abre só a interface no navegador (http://localhost:1420). Nesse modo as requisições

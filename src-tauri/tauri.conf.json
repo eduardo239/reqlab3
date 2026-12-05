@@ -56,6 +56,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "API client with terminal and Git",
+    "longDescription": "ReqLab is a desktop API client with collections, environments, an integrated terminal and Git workspaces.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

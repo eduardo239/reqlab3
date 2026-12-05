@@ -1,3 +1,7 @@
+mod files;
+mod git;
+mod terminal;
+
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -107,7 +111,24 @@ async fn send_request(req: HttpRequest) -> Result<HttpResponse, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![send_request])
+        .plugin(tauri_plugin_dialog::init())
+        .manage(terminal::Terminals::default())
+        .invoke_handler(tauri::generate_handler![
+            send_request,
+            terminal::terminal_shells,
+            terminal::terminal_spawn,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_kill,
+            git::git_status,
+            git::git_init,
+            git::git_clone,
+            git::git_set_remote,
+            git::git_branches,
+            files::collections_sync,
+            files::collections_read,
+            files::docs_write,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
