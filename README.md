@@ -51,6 +51,14 @@ npm run tauri build    # gera .msi e .exe em src-tauri/target/release/bundle
 `npm run dev` abre só a interface no navegador (http://localhost:1420). Nesse modo as requisições
 usam `fetch` e ficam sujeitas a CORS.
 
+## Segurança
+
+- **CSP restrita** (`src-tauri/tauri.conf.json`): só scripts, fontes e imagens do próprio app; nenhuma conexão de rede pelo WebView além do IPC do Tauri
+- **`freezePrototype`** ativado, contra poluição de protótipo
+- **Permissões mínimas**: só as de janela (minimizar, maximizar, fechar, arrastar); nenhum plugin extra
+- **`send_request`**: aceita só `http`/`https`, com timeout de 30 s (10 s para conectar) e limite de 50 MB por resposta
+- Tokens e senhas ainda ficam em texto no armazenamento local do WebView; mover para o Gerenciador de Credenciais do Windows é o próximo passo
+
 ## Atalhos
 
 Clique com o botão direito numa aba, numa requisição ou numa coleção para renomear, duplicar, excluir ou fechar abas. Duplo clique também renomeia.
