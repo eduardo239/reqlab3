@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Method } from "../types";
 import { cx } from "../lib/util";
-import { useStore } from "../store";
+import logoMark from "../assets/logo-mark.png";
 
 export const methodColor: Record<Method, string> = {
   GET: "text-emerald-400",
@@ -149,22 +149,9 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** Marca do app — segue a cor de destaque. */
+/** Marca do app (tubo de ensaio — src/assets/logo-mark.png). */
 export function LogoMark({ className }: { className?: string }) {
-  const rounded = useStore((s) => s.settings.rounded);
-  return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect x="1" y="1" width="30" height="30" rx={rounded ? 8 : 0} fill="var(--color-panel)" stroke="var(--color-accent)" strokeWidth="2" />
-      <path
-        d="M6 17h5l2.5-6 4 11 2.5-5H26"
-        fill="none"
-        stroke="var(--color-accent-soft)"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
+  return <img src={logoMark} alt="" aria-hidden draggable={false} className={cx("object-contain", className)} />;
 }
 
 export function Switch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {

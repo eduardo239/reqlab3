@@ -1,5 +1,5 @@
 import { forwardRef, useState } from "react";
-import { Briefcase, ChevronDown, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { BookOpen, Briefcase, Check, ChevronDown, FolderGit2, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useT } from "../i18n";
 import { useStore } from "../store";
@@ -34,13 +34,21 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
     },
   ];
 
-  const collectionMenu = (id: string, expanded: boolean): MenuEntry[] => [
+  const deleteCollection = (id: string, name: string) => {
+    const n = s.requests.filter((r) => r.collectionId === id).length;
+    if (confirm(n ? t("confirmDeleteCollection", { name, n }) : t("confirmDelete", { name }))) s.removeCollection(id);
+  };
+
+  const collectionMenu = (id: string, name: string, expanded: boolean): MenuEntry[] => [
     { label: t("rename"), icon: <Pencil size={14} />, onClick: () => menu.setRenaming({ kind: "collection", id }) },
     { label: t("newRequestHere"), icon: <Plus size={14} />, onClick: () => s.newRequest(id) },
     "separator",
     { label: expanded ? t("collapse") : t("expand"), onClick: () => s.toggleCollection(id) },
+    "separator",
+    { label: t("deleteCollection"), icon: <Trash2 size={14} />, danger: true, onClick: () => deleteCollection(id, name) },
   ];
   const q = s.search.trim().toLowerCase();
+  const ws = s.activeWorkspace();
 
   return (
     <aside className="flex w-[244px] shrink-0 flex-col border-r border-line bg-sidebar">
@@ -59,16 +67,50 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
               <span className="flex size-7 items-center justify-center rounded-md border border-line-strong">
                 <Briefcase size={14} className="text-muted" />
               </span>
-              {t("myWorkspace")}
-              <ChevronDown size={14} className="ml-auto text-muted" />
+              <span className="truncate">{ws.name}</span>
+              <ChevronDown size={14} className="ml-auto shrink-0 text-muted" />
             </button>
           )}
         >
           {(close) => (
             <>
-              <MenuItem onClick={close}>{t("myWorkspace")}</MenuItem>
-              <MenuItem onClick={close}>
-                <Plus size={14} /> {t("newWorkspace")}
+              <div className="px-2.5 pt-1.5 pb-1 text-[11px] tracking-[0.12em] text-dim">{t("workspaces")}</div>
+              {s.workspaces.map((w) => (
+                <MenuItem
+                  key={w.id}
+                  onClick={() => {
+                    s.setWorkspace(w.id);
+                    close();
+                  }}
+                >
+                  <Check size={14} className={cx("shrink-0", w.id === ws.id ? "text-accent-soft" : "invisible")} />
+                  <span className="truncate">{w.name}</span>
+                </MenuItem>
+              ))}
+              <div className="my-1 border-t border-line" />
+              <MenuItem
+                onClick={() => {
+                  s.setView("workspace");
+                  close();
+                }}
+              >
+                <FolderGit2 size={14} className="text-muted" /> {t("workspaceSettings")}
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  s.setView("docs");
+                  close();
+                }}
+              >
+                <BookOpen size={14} className="text-muted" /> {t("docs")}
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  s.addWorkspace();
+                  close();
+                }}
+              >
+                <Plus size={14} className="text-muted" /> {t("newWorkspace")}
               </MenuItem>
             </>
           )}
@@ -97,7 +139,7 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
       </div>
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {s.collections.map((c) => {
+        {s.collections.filter((c) => c.workspaceId === ws.id).map((c) => {
           const items = s.requests.filter(
             (r) => r.collectionId === c.id && (!q || r.name.toLowerCase().includes(q) || r.url.toLowerCase().includes(q)),
           );
@@ -106,7 +148,7 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
           return (
             <div key={c.id} className="mb-1">
               <div
-                onContextMenu={(e) => menu.open(e, collectionMenu(c.id, expanded))}
+                onContextMenu={(e) => menu.open(e, collectionMenu(c.id, c.name, expanded))}
                 className="group flex h-9 compact:h-7 items-center gap-2 rounded-md px-1.5 text-[14px] hover:bg-white/[0.03]"
               >
                 <button onClick={() => s.toggleCollection(c.id)} className="flex flex-1 items-center gap-2 text-left">
@@ -136,6 +178,13 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
                   title={t("newRequest")}
                 >
                   <Plus size={14} />
+                </button>
+                <button
+                  onClick={() => deleteCollection(c.id, c.name)}
+                  className="invisible text-muted hover:text-rose-400 group-hover:visible"
+                  title={t("deleteCollection")}
+                >
+                  <Trash2 size={13} />
                 </button>
               </div>
 
@@ -178,6 +227,11 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
             </div>
           );
         })}
+        {!q && !s.collections.some((c) => c.workspaceId === ws.id) && (
+          <button onClick={s.addCollection} className="flex w-full items-center gap-2 px-2 py-2 text-left text-[12px] text-dim hover:text-accent-soft">
+            <Plus size={13} /> {t("noCollections")}
+          </button>
+        )}
       </nav>
 
       {historyOpen && (
@@ -221,6 +275,18 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
           <History size={16} className="text-muted" />
           {t("history")}
           <ChevronRight size={15} className={cx("ml-auto text-muted transition-transform", historyOpen && "-rotate-90")} />
+        </button>
+        <button
+          onClick={() => s.setView(s.view === "docs" ? "requests" : "docs")}
+          title={t("docs")}
+          className={cx(
+            "my-2 mr-1.5 flex w-9 items-center justify-center rounded-lg border transition-colors",
+            s.view === "docs"
+              ? "border-accent/70 bg-accent/[0.08] text-accent-soft"
+              : "border-transparent text-muted hover:border-line-strong hover:text-fg",
+          )}
+        >
+          <BookOpen size={16} />
         </button>
         <button
           onClick={() => s.setView(s.view === "settings" ? "requests" : "settings")}
