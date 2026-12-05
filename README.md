@@ -16,6 +16,26 @@ Usa tema dark com destaques verdes em contornos e bordas.
 - As requisições HTTP saem pelo Rust via **reqwest** (`src-tauri/src/lib.rs`), sem CORS
 - **i18n** próprio (`src/i18n.ts`): inglês (padrão), português e espanhol
 
+## Publicar uma release
+
+O workflow `.github/workflows/release.yml` compila os instaladores do Windows no GitHub Actions
+e cria uma release em **rascunho** com o `.msi` e o `-setup.exe` anexados.
+
+1. Atualize a versão em `src-tauri/tauri.conf.json`, `package.json` e `src-tauri/Cargo.toml`.
+2. Faça commit na `main` e envie uma tag com a mesma versão:
+
+```bash
+git tag v0.2.0
+```
+
+```bash
+git push origin v0.2.0
+```
+
+3. Quando o workflow terminar, revise o rascunho em **Releases** e clique em **Publish release**.
+
+O workflow falha logo no início se a tag não bater com a versão do `tauri.conf.json`.
+
 ## Configurações
 
 Abra pelo ícone de engrenagem no rodapé da sidebar ou com **Ctrl+,**:
