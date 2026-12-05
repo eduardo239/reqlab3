@@ -1,0 +1,187 @@
+import { useRef } from "react";
+import { ChevronDown, ChevronRight, Copy, Folder, Loader2, MoreHorizontal, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { useRequest, useStore } from "../store";
+import { METHODS, type KV, type RequestItem } from "../types";
+import { cx, kv } from "../lib/util";
+import { Dropdown, MenuItem, MethodLabel, methodColor } from "./ui";
+import { useT } from "../i18n";
+
+/** Campo de URL que destaca {{variaveis}} — texto real transparente sobre uma camada colorida. */
+function UrlInput({ req, vars }: { req: RequestItem; vars: KV[] }) {
+  const update = useStore((s) => s.updateDraft);
+  const send = useStore((s) => s.send);
+  const mirror = useRef<HTMLDivElement>(null);
+
+  const parts = req.url.split(/(\{\{[^}]*\}\})/g);
+
+  const commit = (value: string) => {
+    // URL colada com query string → move para a tabela de parâmetros.
+    const i = value.indexOf("?");
+    if (i === -1) return update(req.id, { url: value });
+    const params = [...req.params];
+    for (const pair of value.slice(i + 1).split("&").filter(Boolean)) {
+      const [k, v = ""] = pair.split("=");
+      params.push(kv(decodeURIComponent(k), decodeURIComponent(v)));
+    }
+    update(req.id, { url: value.slice(0, i), params });
+  };
+
+  const box = "absolute inset-0 px-1 py-0 font-mono text-[14px] leading-9 whitespace-pre";
+  return (
+    <div className="relative h-9 min-w-0 flex-1 overflow-hidden">
+      <div ref={mirror} aria-hidden className={cx(box, "pointer-events-none overflow-hidden")}>
+        {parts.map((p, i) => {
+          if (!p.startsWith("{{")) return <span key={i} className="text-fg">{p}</span>;
+          const name = p.slice(2, -2).trim();
+          const known = vars.some((v) => v.enabled && v.key === name);
+          return (
+            <span
+              key={i}
+              className={cx(
+                "rounded-[5px] outline outline-1 -outline-offset-1",
+                known ? "bg-accent/10 text-accent-soft outline-accent/40" : "bg-rose-500/10 text-rose-300 outline-rose-500/40",
+              )}
+            >
+              {p}
+            </span>
+          );
+        })}
+      </div>
+      <input
+        value={req.url}
+        spellCheck={false}
+        onChange={(e) => update(req.id, { url: e.target.value })}
+        onBlur={(e) => commit(e.target.value)}
+        onScroll={(e) => mirror.current && (mirror.current.scrollLeft = e.currentTarget.scrollLeft)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            commit(e.currentTarget.value);
+            send(req.id);
+          }
+        }}
+        placeholder="https://api.exemplo.com/recurso"
+        className={cx(box, "w-full bg-transparent text-transparent caret-accent-soft outline-none placeholder:text-dim")}
+      />
+    </div>
+  );
+}
+
+export function RequestHeader({ id }: { id: string }) {
+  const req = useRequest(id)!;
+  const s = useStore();
+  const t = useT();
+  const collection = s.collections.find((c) => c.id === req.collectionId);
+  const dirty = !!s.drafts[id];
+  const loading = !!s.loading[id];
+  const vars = s.activeEnv().variables;
+
+  return (
+    <div className="shrink-0">
+      <div className="flex items-center gap-2 text-[13px] text-muted">
+        <Folder size={14} />
+        <span>{collection?.name}</span>
+        <ChevronRight size={12} className="text-dim" />
+        <span className="text-fg/80">{req.name}</span>
+      </div>
+
+      <div className="mt-3 compact:mt-2 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <input
+            value={req.name}
+            onChange={(e) => s.updateDraft(id, { name: e.target.value })}
+            className="w-full bg-transparent text-[38px] compact:text-[26px] leading-tight font-bold tracking-[-0.03em] outline-none"
+          />
+          <input
+            value={req.description}
+            placeholder={t("addDescription")}
+            onChange={(e) => s.updateDraft(id, { description: e.target.value })}
+            className="mt-1.5 compact:mt-0.5 w-full bg-transparent text-[14px] compact:text-[13px] text-muted outline-none placeholder:text-dim"
+          />
+        </div>
+        {dirty && (
+          <button className="btn-icon mt-1" onClick={() => s.discard(id)} title={t("discard")}>
+            <Undo2 size={15} />
+          </button>
+        )}
+        <button
+          className={cx("btn mt-1", dirty && "border-accent/60 text-accent-soft")}
+          onClick={() => s.save(id)}
+          title={t("saveTitle")}
+        >
+          <Save size={15} /> {t("save")}
+        </button>
+        <Dropdown
+          align="right"
+          width="w-44"
+          trigger={() => (
+            <button className="btn-icon mt-1">
+              <MoreHorizontal size={16} />
+            </button>
+          )}
+        >
+          {(close) => (
+            <>
+              <MenuItem
+                onClick={() => {
+                  s.duplicate(id);
+                  close();
+                }}
+              >
+                <Copy size={14} className="text-muted" /> {t("duplicate")}
+              </MenuItem>
+              <MenuItem
+                danger
+                onClick={() => {
+                  close();
+                  if (confirm(t("confirmDelete", { name: req.name }))) s.remove(id);
+                }}
+              >
+                <Trash2 size={14} /> {t("delete")}
+              </MenuItem>
+            </>
+          )}
+        </Dropdown>
+      </div>
+
+      <div className="mt-5 compact:mt-3 flex h-[60px] compact:h-12 items-center gap-3 rounded-xl border border-line bg-panel pr-2.5 pl-2.5 focus-within:border-accent/50">
+        <Dropdown
+          width="w-36"
+          trigger={(open) => (
+            <button
+              className={cx(
+                "flex h-10 compact:h-8 w-[82px] items-center justify-between rounded-lg border bg-panel-2 px-3 font-mono text-[14px] font-semibold",
+                open ? "border-accent/60" : "border-line-strong",
+                methodColor[req.method],
+              )}
+            >
+              {req.method === "DELETE" ? "DEL" : req.method === "OPTIONS" ? "OPT" : req.method}
+              <ChevronDown size={14} className="text-muted" />
+            </button>
+          )}
+        >
+          {(close) =>
+            METHODS.map((m) => (
+              <MenuItem
+                key={m}
+                onClick={() => {
+                  s.updateDraft(id, { method: m });
+                  close();
+                }}
+              >
+                <MethodLabel method={m} className="text-[12px]" />
+              </MenuItem>
+            ))
+          }
+        </Dropdown>
+
+        <UrlInput req={req} vars={vars} />
+
+        <button className="btn-accent h-10 compact:h-8" onClick={() => s.send(id)} disabled={loading} title={t("sendTitle")}>
+          {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+          {loading ? t("sending") : t("send")}
+          <span className="rounded border border-accent/40 px-1.5 py-px font-mono text-[10px] text-accent-soft/80">Ctrl ↵</span>
+        </button>
+      </div>
+    </div>
+  );
+}

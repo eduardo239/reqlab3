@@ -1,0 +1,63 @@
+import { useState } from "react";
+import { Keyboard } from "lucide-react";
+import { useStore } from "../store";
+import { cx } from "../lib/util";
+import { Modal } from "./ui";
+import { useT, type TKey } from "../i18n";
+
+const SHORTCUTS: [TKey, string][] = [
+  ["scSend", "Ctrl Enter"],
+  ["scSave", "Ctrl S"],
+  ["scSearch", "Ctrl K"],
+  ["scNew", "Ctrl N"],
+  ["scClose", "Ctrl W"],
+  ["scNext", "Ctrl Tab"],
+  ["scSettings", "Ctrl ,"],
+];
+
+export function StatusBar() {
+  const s = useStore();
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const id = s.activeTabId;
+  const loading = id ? s.loading[id] : false;
+  const res = id ? s.responses[id] : undefined;
+  const state = loading ? "sending" : res?.error ? "error" : "ready";
+
+  return (
+    <footer className="flex h-[38px] compact:h-8 shrink-0 items-center gap-2 border-t border-line px-6 text-[12px] text-muted">
+      <span
+        className={cx(
+          "size-1.5 rounded-full",
+          state === "ready" && "bg-accent",
+          state === "sending" && "animate-pulse bg-amber-400",
+          state === "error" && "bg-rose-400",
+        )}
+      />
+      <span className="text-fg/90">{state === "sending" ? t("statusSending") : state === "error" ? t("error") : t("ready")}</span>
+      <span className="text-dim">·</span>
+      <span>{t("environmentLabel", { name: s.activeEnv().name })}</span>
+      <button onClick={() => setOpen(true)} className="ml-auto flex items-center gap-2 hover:text-fg">
+        <Keyboard size={14} /> {t("shortcuts")}
+      </button>
+      <span className="ml-3 text-dim">v0.1.0</span>
+
+      {open && (
+        <Modal title={t("shortcutsTitle")} onClose={() => setOpen(false)}>
+          <div className="divide-y divide-line">
+            {SHORTCUTS.map(([label, keys]) => (
+              <div key={label} className="flex items-center justify-between py-2.5 text-[13px]">
+                {t(label)}
+                <span className="flex gap-1">
+                  {keys.split(" ").map((k) => (
+                    <span key={k} className="kbd text-[11px]">{k}</span>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+    </footer>
+  );
+}

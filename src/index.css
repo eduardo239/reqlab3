@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+/* Modo compacto: classes `compact:` valem quando <html data-density="compact"> */
+@custom-variant compact (&:where([data-density="compact"], [data-density="compact"] *));
+
+@theme {
+  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Cascadia Code", Consolas, monospace;
+
+  /* Superfícies (dark com leve tom verde) */
+  --color-bg: #0a0e0d;
+  --color-sidebar: #070a09;
+  --color-panel: #0e1311;
+  --color-panel-2: #121916;
+  --color-code: #080c0b;
+  --color-line: #1c2521;
+  --color-line-strong: #29352f;
+
+  /* Texto */
+  --color-fg: #e3eae6;
+  --color-muted: #8d9c95;
+  --color-dim: #5c6a64;
+
+  /* Cor de destaque (contornos e bordas). Sobrescrita em runtime pelas Configurações. */
+  --color-accent: #22c55e;
+  --color-accent-soft: #4ade80;
+}
+
+@layer base {
+  :root {
+    --code-line: 22px;
+  }
+  [data-density="compact"] {
+    --code-line: 19px;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+  input,
+  textarea,
+  .cm-content {
+    user-select: text;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 30%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 1px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+}
+
+@layer components {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .kbd {
+    @apply inline-flex items-center gap-0.5 rounded border border-line-strong bg-panel-2 px-1.5 py-px font-mono text-[10px] text-muted;
+  }
+  .btn {
+    @apply inline-flex h-9 compact:h-8 shrink-0 items-center whitespace-nowrap gap-2 rounded-lg border border-line-strong bg-panel px-3 text-[13px] font-medium text-fg transition-colors hover:border-accent/50 hover:bg-panel-2;
+  }
+  .btn-icon {
+    @apply inline-flex size-9 compact:size-8 items-center justify-center rounded-lg border border-line-strong bg-panel text-muted transition-colors hover:border-accent/50 hover:text-fg;
+  }
+  .btn-accent {
+    @apply inline-flex items-center gap-2 rounded-lg border border-accent bg-accent/10 px-4 text-[14px] font-semibold text-accent-soft transition-colors hover:bg-accent/20 disabled:opacity-60;
+  }
+  .card {
+    @apply flex min-h-0 flex-col rounded-xl border border-line bg-panel;
+  }
+}
