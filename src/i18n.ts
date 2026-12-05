@@ -120,6 +120,8 @@ const en = {
   text: "TEXT",
   download: "Download",
   errInvalidUrl: 'Invalid URL: "{url}". Check the environment variables.',
+  errTimeout: "The request timed out after {s} seconds.",
+  errTooLarge: "The response is larger than the {mb} MB limit.",
 
   // Barra de status
   ready: "Ready",
@@ -265,6 +267,8 @@ const pt: Record<TKey, string> = {
   text: "TEXTO",
   download: "Baixar",
   errInvalidUrl: 'URL inválida: "{url}". Verifique as variáveis do ambiente.',
+  errTimeout: "A requisição excedeu o tempo limite de {s} segundos.",
+  errTooLarge: "A resposta passa do limite de {mb} MB.",
   ready: "Pronto",
   statusSending: "Enviando…",
   error: "Erro",
@@ -400,6 +404,8 @@ const es: Record<TKey, string> = {
   text: "TEXTO",
   download: "Descargar",
   errInvalidUrl: 'URL inválida: "{url}". Revisa las variables del entorno.',
+  errTimeout: "La solicitud superó el tiempo límite de {s} segundos.",
+  errTooLarge: "La respuesta supera el límite de {mb} MB.",
   ready: "Listo",
   statusSending: "Enviando…",
   error: "Error",

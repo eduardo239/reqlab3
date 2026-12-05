@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Collection, Environment, HistoryEntry, RequestItem, ResponseData } from "./types";
 import { seedCollections, seedEnvironments, seedRequests } from "./lib/seed";
-import { InvalidUrlError, sendRequest } from "./lib/http";
+import { InvalidUrlError, REQUEST_TIMEOUT_S, sendRequest } from "./lib/http";
 import { uid } from "./lib/util";
 import { translate, type Language } from "./i18n";
 
@@ -220,7 +220,15 @@ export const useStore = create<State>()(
           res = await sendRequest(req, get().activeEnv().variables);
         } catch (e) {
           const lang = get().settings.language;
-          const msg = e instanceof InvalidUrlError ? translate(lang, "errInvalidUrl", { url: e.url }) : String(e);
+          const raw = e instanceof Error ? e.message : String(e);
+          let msg = raw;
+          if (e instanceof InvalidUrlError) msg = translate(lang, "errInvalidUrl", { url: e.url });
+          else if (e instanceof DOMException && e.name === "TimeoutError")
+            msg = translate(lang, "errTimeout", { s: REQUEST_TIMEOUT_S });
+          // Códigos enviados pelo Rust (src-tauri/src/lib.rs).
+          else if (raw.startsWith("timeout:")) msg = translate(lang, "errTimeout", { s: raw.split(":")[1] });
+          else if (raw.startsWith("too_large:"))
+            msg = translate(lang, "errTooLarge", { mb: Math.round(Number(raw.split(":")[1]) / 1024 / 1024) });
           res = { status: 0, statusText: "", headers: [], body: "", timeMs: 0, size: 0, error: msg };
         }
         const entry: HistoryEntry = {

@@ -6,6 +6,15 @@ import { cx, kv } from "../lib/util";
 import { Dropdown, MenuItem, MethodLabel, methodColor } from "./ui";
 import { useT } from "../i18n";
 
+/** decodeURIComponent que não lança erro com "%" malformado (ex.: "?q=100%"). */
+function safeDecode(s: string) {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, " "));
+  } catch {
+    return s;
+  }
+}
+
 /** Campo de URL que destaca {{variaveis}} — texto real transparente sobre uma camada colorida. */
 function UrlInput({ req, vars }: { req: RequestItem; vars: KV[] }) {
   const update = useStore((s) => s.updateDraft);
@@ -20,8 +29,10 @@ function UrlInput({ req, vars }: { req: RequestItem; vars: KV[] }) {
     if (i === -1) return update(req.id, { url: value });
     const params = [...req.params];
     for (const pair of value.slice(i + 1).split("&").filter(Boolean)) {
-      const [k, v = ""] = pair.split("=");
-      params.push(kv(decodeURIComponent(k), decodeURIComponent(v)));
+      const eq = pair.indexOf("=");
+      const k = eq === -1 ? pair : pair.slice(0, eq);
+      const v = eq === -1 ? "" : pair.slice(eq + 1);
+      params.push(kv(safeDecode(k), safeDecode(v)));
     }
     update(req.id, { url: value.slice(0, i), params });
   };

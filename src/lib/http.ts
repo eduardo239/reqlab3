@@ -59,6 +59,9 @@ interface RustResponse {
   size: number;
 }
 
+/** Igual ao REQUEST_TIMEOUT do Rust. */
+export const REQUEST_TIMEOUT_S = 30;
+
 export class InvalidUrlError extends Error {
   constructor(public url: string) {
     super(`Invalid URL: ${url}`);
@@ -91,7 +94,12 @@ export async function sendRequest(req: RequestItem, vars: KV[]): Promise<Respons
 
   // Fallback para `npm run dev` no navegador (sujeito a CORS).
   const started = performance.now();
-  const res = await fetch(url, { method: req.method, headers, body });
+  const res = await fetch(url, {
+    method: req.method,
+    headers,
+    body,
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_S * 1000),
+  });
   const buf = await res.arrayBuffer();
   return {
     status: res.status,
