@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Keyboard } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { Keyboard, SquareTerminal } from "lucide-react";
 import { useStore } from "../store";
 import { cx } from "../lib/util";
 import { Modal } from "./ui";
@@ -16,6 +17,7 @@ const SHORTCUTS: [TKey, string][] = [
   ["scRename", "F2"],
   ["scNext", "Ctrl Tab"],
   ["scSettings", "Ctrl ,"],
+  ["scTerminal", "Ctrl `"],
 ];
 
 export function StatusBar() {
@@ -50,7 +52,16 @@ export function StatusBar() {
           </button>
         </>
       )}
-      <button onClick={() => setOpen(true)} className="ml-auto flex items-center gap-2 hover:text-fg">
+      {isTauri() && (
+        <button
+          onClick={() => s.setTerminalOpen(!s.terminalOpen)}
+          title={`${t("terminal")} (Ctrl+\`)`}
+          className={cx("ml-auto flex items-center gap-2 hover:text-fg", s.terminalOpen && "text-accent-soft")}
+        >
+          <SquareTerminal size={14} /> {t("terminal")}
+        </button>
+      )}
+      <button onClick={() => setOpen(true)} className={cx("flex items-center gap-2 hover:text-fg", isTauri() ? "ml-4" : "ml-auto")}>
         <Keyboard size={14} /> {t("shortcuts")}
       </button>
       <span className="ml-3 text-dim">v0.1.0</span>

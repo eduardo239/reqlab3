@@ -34,8 +34,16 @@ export interface RequestItem {
 
 export interface Collection {
   id: string;
+  workspaceId: string;
   name: string;
   expanded: boolean;
+}
+
+export interface Workspace {
+  id: string;
+  name: string;
+  /** Pasta no disco (absoluta) — usada pelo Git e como diretório inicial do terminal. */
+  path: string;
 }
 
 export interface Environment {

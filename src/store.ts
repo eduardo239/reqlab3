@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { Collection, Environment, HistoryEntry, RequestItem, ResponseData } from "./types";
-import { seedCollections, seedEnvironments, seedRequests } from "./lib/seed";
+import type { Collection, Environment, HistoryEntry, RequestItem, ResponseData, Workspace } from "./types";
+import { DEFAULT_WORKSPACE_ID, seedCollections, seedEnvironments, seedRequests, seedWorkspaces } from "./lib/seed";
 import { InvalidUrlError, REQUEST_TIMEOUT_S, sendRequest } from "./lib/http";
 import { uid } from "./lib/util";
 import { translate, type Language } from "./i18n";
@@ -15,9 +15,11 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = { compact: false, rounded: true, accent: "#22c55e", language: "en" };
 
-export type View = "requests" | "settings";
+export type View = "requests" | "settings" | "workspace" | "docs";
 
-const seedData = () => ({
+const seedData = (lang: Language = "en") => ({
+  workspaces: seedWorkspaces(translate(lang, "myWorkspace")),
+  activeWorkspaceId: DEFAULT_WORKSPACE_ID,
   collections: seedCollections(),
   requests: seedRequests(),
   drafts: {},
@@ -29,6 +31,8 @@ const seedData = () => ({
 });
 
 interface State {
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
   collections: Collection[];
   requests: RequestItem[];
   /** Edições ainda não salvas, por ID de requisição. */
@@ -43,7 +47,23 @@ interface State {
   search: string;
   settings: Settings;
   view: View;
+  /** Painel de terminal visível. */
+  terminalOpen: boolean;
+  /** Último shell escolhido (id de `terminal_shells`). */
+  terminalShell: string | null;
+  /** Incrementado para pedir ao painel um novo terminal na pasta do workspace. */
+  terminalNonce: number;
 
+  activeWorkspace: () => Workspace;
+  setWorkspace: (id: string) => void;
+  addWorkspace: () => void;
+  updateWorkspace: (id: string, patch: Partial<Omit<Workspace, "id">>) => void;
+  removeWorkspace: (id: string) => void;
+  /** Substitui as coleções do workspace pelas lidas da pasta (reqlab/collections). */
+  loadWorkspaceCollections: (id: string, collections: Collection[], requests: RequestItem[]) => void;
+  setTerminalOpen: (open: boolean) => void;
+  openTerminal: () => void;
+  setTerminalShell: (id: string) => void;
   current: (id: string) => RequestItem | undefined;
   activeEnv: () => Environment;
   openRequest: (id: string) => void;
@@ -61,6 +81,8 @@ interface State {
   remove: (id: string) => void;
   addCollection: () => void;
   renameCollection: (id: string, name: string) => void;
+  /** Exclui a coleção e todas as requisições dela (rascunhos e abas incluídos). */
+  removeCollection: (id: string) => void;
   toggleCollection: (id: string, expanded?: boolean) => void;
   setEnv: (id: string) => void;
   updateEnv: (id: string, patch: Partial<Environment>) => void;
@@ -81,6 +103,82 @@ export const useStore = create<State>()(
       search: "",
       settings: DEFAULT_SETTINGS,
       view: "requests",
+      terminalOpen: false,
+      terminalShell: null,
+      terminalNonce: 0,
+
+      activeWorkspace: () =>
+        get().workspaces.find((w) => w.id === get().activeWorkspaceId) ?? get().workspaces[0],
+
+      setWorkspace: (id) => set({ activeWorkspaceId: id }),
+
+      addWorkspace: () => {
+        const ws: Workspace = { id: uid(), name: translate(get().settings.language, "newWorkspace"), path: "" };
+        set((s) => ({ workspaces: [...s.workspaces, ws], activeWorkspaceId: ws.id, view: "workspace" }));
+      },
+
+      updateWorkspace: (id, patch) =>
+        set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, ...patch } : w)) })),
+
+      // Remove o workspace do app (com suas coleções e requisições). A pasta no disco não é tocada.
+      removeWorkspace: (id) =>
+        set((s) => {
+          if (s.workspaces.length < 2) return {};
+          const colIds = new Set(s.collections.filter((c) => c.workspaceId === id).map((c) => c.id));
+          const reqIds = new Set(s.requests.filter((r) => colIds.has(r.collectionId)).map((r) => r.id));
+          const drafts = Object.fromEntries(Object.entries(s.drafts).filter(([k]) => !reqIds.has(k)));
+          const openTabs = s.openTabs.filter((t) => !reqIds.has(t));
+          const workspaces = s.workspaces.filter((w) => w.id !== id);
+          return {
+            workspaces,
+            activeWorkspaceId: s.activeWorkspaceId === id ? workspaces[0].id : s.activeWorkspaceId,
+            collections: s.collections.filter((c) => !colIds.has(c.id)),
+            requests: s.requests.filter((r) => !reqIds.has(r.id)),
+            drafts,
+            openTabs,
+            activeTabId: openTabs.includes(s.activeTabId ?? "") ? s.activeTabId : (openTabs[0] ?? null),
+          };
+        }),
+
+      loadWorkspaceCollections: (wsId, cols, reqs) =>
+        set((s) => {
+          const oldCols = new Set(s.collections.filter((c) => c.workspaceId === wsId).map((c) => c.id));
+          const oldReqs = new Set(s.requests.filter((r) => oldCols.has(r.collectionId)).map((r) => r.id));
+          // IDs já usados por outro workspace (ex.: o mesmo repo clonado duas vezes) ganham IDs novos.
+          const takenCols = new Set(s.collections.filter((c) => !oldCols.has(c.id)).map((c) => c.id));
+          const takenReqs = new Set(s.requests.filter((r) => !oldReqs.has(r.id)).map((r) => r.id));
+          const colMap = new Map<string, string>();
+          const collections = cols.map((c) => {
+            const id = takenCols.has(c.id) || colMap.has(c.id) ? uid() : c.id;
+            colMap.set(c.id, id);
+            return { ...c, id, workspaceId: wsId };
+          });
+          const seen = new Set<string>();
+          const requests = reqs
+            .filter((r) => colMap.has(r.collectionId))
+            .map((r) => {
+              const id = takenReqs.has(r.id) || seen.has(r.id) ? uid() : r.id;
+              seen.add(id);
+              return { ...r, id, collectionId: colMap.get(r.collectionId)! };
+            });
+          const keep = new Set(requests.map((r) => r.id));
+          const gone = (id: string) => oldReqs.has(id) && !keep.has(id);
+          const drafts = Object.fromEntries(Object.entries(s.drafts).filter(([k]) => !oldReqs.has(k)));
+          const openTabs = s.openTabs.filter((t) => !gone(t));
+          return {
+            collections: [...s.collections.filter((c) => !oldCols.has(c.id)), ...collections],
+            requests: [...s.requests.filter((r) => !oldReqs.has(r.id)), ...requests],
+            drafts,
+            openTabs,
+            activeTabId: openTabs.includes(s.activeTabId ?? "") ? s.activeTabId : (openTabs[0] ?? null),
+          };
+        }),
+
+      setTerminalOpen: (terminalOpen) => set({ terminalOpen }),
+
+      openTerminal: () => set((s) => ({ terminalOpen: true, terminalNonce: s.terminalNonce + 1 })),
+
+      setTerminalShell: (terminalShell) => set({ terminalShell }),
 
       current: (id) => get().drafts[id] ?? get().requests.find((r) => r.id === id),
       activeEnv: () => get().environments.find((e) => e.id === get().activeEnvId) ?? get().environments[0],
@@ -130,7 +228,10 @@ export const useStore = create<State>()(
 
       newRequest: (collectionId) => {
         const s = get();
-        const colId = collectionId ?? s.current(s.activeTabId ?? "")?.collectionId ?? s.collections[0]?.id;
+        const inWorkspace = s.collections.filter((c) => c.workspaceId === s.activeWorkspaceId);
+        const fromTab = s.current(s.activeTabId ?? "")?.collectionId;
+        const colId =
+          collectionId ?? (inWorkspace.some((c) => c.id === fromTab) ? fromTab : undefined) ?? inWorkspace[0]?.id;
         if (!colId) return;
         const req: RequestItem = {
           id: uid(),
@@ -194,7 +295,28 @@ export const useStore = create<State>()(
       },
 
       addCollection: () =>
-        set((s) => ({ collections: [...s.collections, { id: uid(), name: translate(s.settings.language, "newCollectionName"), expanded: true }] })),
+        set((s) => ({
+          collections: [
+            ...s.collections,
+            { id: uid(), workspaceId: s.activeWorkspaceId, name: translate(s.settings.language, "newCollectionName"), expanded: true },
+          ],
+        })),
+
+      removeCollection: (id) =>
+        set((s) => {
+          const reqIds = new Set(s.requests.filter((r) => r.collectionId === id).map((r) => r.id));
+          const openTabs = s.openTabs.filter((t) => !reqIds.has(t));
+          const idx = s.openTabs.indexOf(s.activeTabId ?? "");
+          return {
+            collections: s.collections.filter((c) => c.id !== id),
+            requests: s.requests.filter((r) => !reqIds.has(r.id)),
+            drafts: Object.fromEntries(Object.entries(s.drafts).filter(([k]) => !reqIds.has(k))),
+            openTabs,
+            activeTabId: openTabs.includes(s.activeTabId ?? "")
+              ? s.activeTabId
+              : (openTabs[Math.min(Math.max(idx, 0), openTabs.length - 1)] ?? null),
+          };
+        }),
 
       renameCollection: (id, name) =>
         set((s) => ({ collections: s.collections.map((c) => (c.id === id ? { ...c, name } : c)) })),
@@ -254,18 +376,31 @@ export const useStore = create<State>()(
 
       setView: (view) => set({ view }),
 
-      resetData: () => set({ ...seedData(), responses: {}, loading: {}, view: "requests" }),
+      resetData: () => set((s) => ({ ...seedData(s.settings.language), responses: {}, loading: {}, view: "requests" })),
     }),
     {
       name: "reqlab-store",
-      version: 2,
+      version: 3,
       // v1 usava dummyjson.com — troca pelos exemplos da Fake Store API.
       migrate: (persisted, version) => {
         const old = (persisted ?? {}) as Record<string, unknown>;
         if (version < 2) return { ...old, ...seedData(), settings: DEFAULT_SETTINGS };
+        if (version < 3) {
+          // v3: workspaces. As coleções existentes vão para o workspace padrão.
+          const lang = (old.settings as Settings | undefined)?.language ?? "en";
+          const collections = ((old.collections as Collection[] | undefined) ?? []).map((c) => ({
+            ...c,
+            workspaceId: DEFAULT_WORKSPACE_ID,
+          }));
+          return { ...old, collections, workspaces: seedWorkspaces(translate(lang, "myWorkspace")), activeWorkspaceId: DEFAULT_WORKSPACE_ID };
+        }
         return old;
       },
       partialize: (s) => ({
+        workspaces: s.workspaces,
+        activeWorkspaceId: s.activeWorkspaceId,
+        terminalOpen: s.terminalOpen,
+        terminalShell: s.terminalShell,
         collections: s.collections,
         requests: s.requests,
         drafts: s.drafts,

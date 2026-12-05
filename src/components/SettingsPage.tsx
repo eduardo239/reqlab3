@@ -17,7 +17,7 @@ export const ACCENTS = [
   { name: "Red", value: "#ef4444" },
 ];
 
-function Row({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
+export function Row({ icon, title, hint, children }: { icon: ReactNode; title: string; hint: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-4 border-b border-line px-5 py-5 compact:py-3.5 last:border-b-0">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-line-strong text-muted">{icon}</div>
@@ -30,7 +30,7 @@ function Row({ icon, title, hint, children }: { icon: ReactNode; title: string; 
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
       <h2 className="mb-3 text-[11px] font-medium tracking-[0.14em] text-muted uppercase">{title}</h2>

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { Plus } from "lucide-react";
 import { useStore } from "./store";
 import { Sidebar } from "./components/Sidebar";
@@ -8,8 +9,11 @@ import { RequestPanel } from "./components/RequestPanel";
 import { ResponsePanel } from "./components/ResponsePanel";
 import { StatusBar } from "./components/StatusBar";
 import { SettingsPage } from "./components/SettingsPage";
+import { WorkspacePage } from "./components/WorkspacePage";
+import { DocsPage } from "./components/DocsPage";
 import { LogoMark } from "./components/ui";
 import { useT } from "./i18n";
+import { useWorkspaceSync } from "./lib/workspaceSync";
 import { ContextMenu, useMenu } from "./components/ContextMenu";
 
 /** Aplica as Configurações no <html>: densidade, cor de destaque e idioma. */
@@ -29,6 +33,13 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = useStore.getState();
+      if (e.ctrlKey && (e.key === "`" || e.code === "Backquote")) {
+        e.preventDefault();
+        s.setTerminalOpen(!s.terminalOpen);
+        return;
+      }
+      // Dentro do terminal, Ctrl+W/K/N etc. pertencem ao shell.
+      if ((e.target as HTMLElement | null)?.closest?.(".xterm")) return;
       if (e.key === "F2" && s.activeTabId && s.view === "requests") {
         e.preventDefault();
         useMenu.getState().setRenaming({ kind: "tab", id: s.activeTabId });
@@ -70,6 +81,41 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
   }, [searchRef]);
 }
 
+// O xterm só é carregado quando o terminal é aberto pela primeira vez.
+const TerminalPanel = lazy(() => import("./components/TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
+
+/** Um erro no terminal não pode derrubar o app inteiro. */
+class TerminalBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(e: unknown) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="shrink-0 border-t border-line bg-code px-6 py-2 font-mono text-[12px] text-rose-400">
+        Terminal: {this.state.error}
+      </div>
+    );
+  }
+}
+
+function LazyTerminal() {
+  const open = useStore((s) => s.terminalOpen);
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+  if (!isTauri() || !mounted) return null;
+  return (
+    <TerminalBoundary>
+      <Suspense fallback={null}>
+        <TerminalPanel />
+      </Suspense>
+    </TerminalBoundary>
+  );
+}
+
 export default function App() {
   const activeId = useStore((s) => s.activeTabId);
   const exists = useStore((s) => (activeId ? s.requests.some((r) => r.id === activeId) : false));
@@ -79,6 +125,7 @@ export default function App() {
   const searchRef = useRef<HTMLInputElement>(null);
   useShortcuts(searchRef);
   useApplySettings();
+  useWorkspaceSync();
 
   return (
     <div className="flex h-full">
@@ -87,6 +134,10 @@ export default function App() {
         <TopBar />
         {view === "settings" ? (
           <SettingsPage />
+        ) : view === "workspace" ? (
+          <WorkspacePage />
+        ) : view === "docs" ? (
+          <DocsPage />
         ) : activeId && exists ? (
           <main
             key={activeId}
@@ -107,6 +158,7 @@ export default function App() {
             </button>
           </main>
         )}
+        <LazyTerminal />
         <StatusBar />
       </div>
       <ContextMenu />

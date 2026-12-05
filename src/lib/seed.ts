@@ -1,4 +1,4 @@
-import type { Auth, Collection, Environment, Method, RequestItem } from "../types";
+import type { Auth, Collection, Environment, Method, RequestItem, Workspace } from "../types";
 import { kv } from "./util";
 
 // Exemplos baseados na Fake Store API — https://fakestoreapi.com/docs
@@ -18,10 +18,14 @@ function req(
   return { id, collectionId, method, name, url, description, params: [], headers: [], body: "", auth: noAuth, ...extra };
 }
 
+export const DEFAULT_WORKSPACE_ID = "default";
+
+export const seedWorkspaces = (name: string): Workspace[] => [{ id: DEFAULT_WORKSPACE_ID, name, path: "" }];
+
 export const seedCollections = (): Collection[] => [
-  { id: "products", name: "Fake Store · Products", expanded: true },
-  { id: "carts", name: "Carts & Users", expanded: false },
-  { id: "auth", name: "Authentication", expanded: false },
+  { id: "products", workspaceId: DEFAULT_WORKSPACE_ID, name: "Fake Store · Products", expanded: true },
+  { id: "carts", workspaceId: DEFAULT_WORKSPACE_ID, name: "Carts & Users", expanded: false },
+  { id: "auth", workspaceId: DEFAULT_WORKSPACE_ID, name: "Authentication", expanded: false },
 ];
 
 export const seedRequests = (): RequestItem[] => [
