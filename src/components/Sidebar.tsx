@@ -1,5 +1,6 @@
 import { forwardRef, useState } from "react";
-import { Briefcase, ChevronDown, ChevronRight, Folder, FolderOpen, History, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { Briefcase, ChevronDown, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useT } from "../i18n";
 import { useStore } from "../store";
 import { cx, timeAgo } from "../lib/util";
@@ -18,7 +19,27 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
   const s = useStore();
   const t = useT();
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [renaming, setRenaming] = useState<string | null>(null);
+  const menu = useMenu();
+  const isRenaming = (kind: "item" | "collection", id: string) => menu.renaming?.kind === kind && menu.renaming.id === id;
+
+  const itemMenu = (id: string, name: string): MenuEntry[] => [
+    { label: t("rename"), icon: <Pencil size={14} />, hint: "F2", onClick: () => menu.setRenaming({ kind: "item", id }) },
+    { label: t("duplicate"), icon: <Copy size={14} />, onClick: () => s.duplicate(id) },
+    "separator",
+    {
+      label: t("delete"),
+      icon: <Trash2 size={14} />,
+      danger: true,
+      onClick: () => confirm(t("confirmDelete", { name })) && s.remove(id),
+    },
+  ];
+
+  const collectionMenu = (id: string, expanded: boolean): MenuEntry[] => [
+    { label: t("rename"), icon: <Pencil size={14} />, onClick: () => menu.setRenaming({ kind: "collection", id }) },
+    { label: t("newRequestHere"), icon: <Plus size={14} />, onClick: () => s.newRequest(id) },
+    "separator",
+    { label: expanded ? t("collapse") : t("expand"), onClick: () => s.toggleCollection(id) },
+  ];
   const q = s.search.trim().toLowerCase();
 
   return (
@@ -84,7 +105,10 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
           const expanded = q ? true : c.expanded;
           return (
             <div key={c.id} className="mb-1">
-              <div className="group flex h-9 compact:h-7 items-center gap-2 rounded-md px-1.5 text-[14px] hover:bg-white/[0.03]">
+              <div
+                onContextMenu={(e) => menu.open(e, collectionMenu(c.id, expanded))}
+                className="group flex h-9 compact:h-7 items-center gap-2 rounded-md px-1.5 text-[14px] hover:bg-white/[0.03]"
+              >
                 <button onClick={() => s.toggleCollection(c.id)} className="flex flex-1 items-center gap-2 text-left">
                   {expanded ? (
                     <ChevronDown size={13} className="text-muted" />
@@ -92,22 +116,15 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
                     <ChevronRight size={13} className="text-muted" />
                   )}
                   {expanded ? <FolderOpen size={16} className="text-muted" /> : <Folder size={16} className="text-muted" />}
-                  {renaming === c.id ? (
-                    <input
-                      autoFocus
-                      defaultValue={c.name}
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => {
-                        s.renameCollection(c.id, e.target.value || c.name);
-                        setRenaming(null);
-                      }}
-                      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                      className="w-full rounded border border-accent/50 bg-panel px-1 outline-none"
-                    />
+                  {isRenaming("collection", c.id) ? (
+                    <InlineRename value={c.name} onCommit={(name) => s.renameCollection(c.id, name)} className="w-full" />
                   ) : (
                     <span
                       className={cx("truncate", expanded ? "font-medium text-fg" : "text-fg/85")}
-                      onDoubleClick={() => setRenaming(c.id)}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        menu.setRenaming({ kind: "collection", id: c.id });
+                      }}
                     >
                       {c.name}
                     </span>
@@ -130,20 +147,29 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
                     const name = s.drafts[r.id]?.name ?? r.name;
                     const method = s.drafts[r.id]?.method ?? r.method;
                     return (
-                      <button
+                      <div
                         key={r.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => s.openRequest(r.id)}
+                        onKeyDown={(e) => e.key === "Enter" && s.openRequest(r.id)}
+                        onContextMenu={(e) => menu.open(e, itemMenu(r.id, name))}
+                        onDoubleClick={() => menu.setRenaming({ kind: "item", id: r.id })}
                         className={cx(
-                          "flex h-9 compact:h-7 w-full items-center gap-3 rounded-lg border pr-3 pl-6 text-left text-[13px] transition-colors",
+                          "flex h-9 compact:h-7 w-full cursor-pointer items-center gap-3 rounded-lg border pr-3 pl-6 text-left text-[13px] transition-colors",
                           active
                             ? "border-accent/70 bg-accent/[0.07] text-fg"
                             : "border-transparent text-muted hover:bg-white/[0.03] hover:text-fg",
                         )}
                       >
                         <MethodLabel method={method} className="w-9 shrink-0" />
-                        <span className={cx("truncate", active && "font-medium")}>{name}</span>
+                        {isRenaming("item", r.id) ? (
+                          <InlineRename value={name} onCommit={(n) => s.renameRequest(r.id, n)} className="w-full" />
+                        ) : (
+                          <span className={cx("truncate", active && "font-medium")}>{name}</span>
+                        )}
                         {dirty && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-accent-soft" title={t("unsaved")} />}
-                      </button>
+                      </div>
                     );
                   })}
                   {items.length === 0 && <div className="py-1.5 pl-11 text-[12px] text-dim">{t("empty")}</div>}

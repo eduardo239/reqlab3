@@ -18,7 +18,7 @@ function Check({ checked, onChange }: { checked: boolean; onChange: (v: boolean)
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cx(
-        "flex size-4 items-center justify-center rounded border transition-colors",
+        "flex size-4 items-center justify-center rounded-sm border transition-colors",
         checked ? "border-accent bg-accent/15 text-accent-soft" : "border-line-strong bg-transparent",
       )}
     >

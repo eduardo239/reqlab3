@@ -8,11 +8,12 @@ import { translate, type Language } from "./i18n";
 
 export interface Settings {
   compact: boolean;
+  rounded: boolean;
   accent: string;
   language: Language;
 }
 
-export const DEFAULT_SETTINGS: Settings = { compact: false, accent: "#22c55e", language: "en" };
+export const DEFAULT_SETTINGS: Settings = { compact: false, rounded: true, accent: "#22c55e", language: "en" };
 
 export type View = "requests" | "settings";
 
@@ -47,9 +48,14 @@ interface State {
   activeEnv: () => Environment;
   openRequest: (id: string) => void;
   closeTab: (id: string) => void;
+  closeAll: () => void;
+  closeOthers: (id: string) => void;
+  closeToRight: (id: string) => void;
+  renameRequest: (id: string, name: string) => void;
   newRequest: (collectionId?: string) => void;
   updateDraft: (id: string, patch: Partial<RequestItem>) => void;
   save: (id: string) => void;
+  saveAll: () => void;
   discard: (id: string) => void;
   duplicate: (id: string) => void;
   remove: (id: string) => void;
@@ -101,6 +107,27 @@ export const useStore = create<State>()(
           return { openTabs, activeTabId };
         }),
 
+      closeAll: () => set({ openTabs: [], activeTabId: null }),
+
+      closeOthers: (id) => set({ openTabs: [id], activeTabId: id }),
+
+      closeToRight: (id) =>
+        set((s) => {
+          const openTabs = s.openTabs.slice(0, s.openTabs.indexOf(id) + 1);
+          return { openTabs, activeTabId: openTabs.includes(s.activeTabId ?? "") ? s.activeTabId : id };
+        }),
+
+      // Renomear grava direto (no salvo e no rascunho), sem deixar a requisição "não salva".
+      renameRequest: (id, name) =>
+        set((s) => {
+          const n = name.trim();
+          if (!n) return {};
+          return {
+            requests: s.requests.map((r) => (r.id === id ? { ...r, name: n } : r)),
+            drafts: s.drafts[id] ? { ...s.drafts, [id]: { ...s.drafts[id], name: n } } : s.drafts,
+          };
+        }),
+
       newRequest: (collectionId) => {
         const s = get();
         const colId = collectionId ?? s.current(s.activeTabId ?? "")?.collectionId ?? s.collections[0]?.id;
@@ -135,6 +162,9 @@ export const useStore = create<State>()(
           const { [id]: _, ...rest } = s.drafts;
           return { requests: s.requests.map((r) => (r.id === id ? draft : r)), drafts: rest };
         }),
+
+      saveAll: () =>
+        set((s) => ({ requests: s.requests.map((r) => s.drafts[r.id] ?? r), drafts: {} })),
 
       discard: (id) =>
         set((s) => {

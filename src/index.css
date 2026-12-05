@@ -4,7 +4,7 @@
 @custom-variant compact (&:where([data-density="compact"], [data-density="compact"] *));
 
 @theme {
-  --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Geist Variable", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Cascadia Code", Consolas, monospace;
 
   /* Superfícies (dark com leve tom verde) */
@@ -26,6 +26,16 @@
   --color-accent-soft: #4ade80;
 }
 
+/* Cantos retos (Configurações → Cantos arredondados desativado). Fora de @layer para ter prioridade. */
+[data-corners="square"] {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
 @layer base {
   :root {
     --code-line: 22px;
@@ -40,6 +50,7 @@
   }
   body {
     @apply bg-bg font-sans text-fg antialiased;
+    text-rendering: optimizeLegibility;
     overflow: hidden;
     user-select: none;
   }
@@ -72,7 +83,7 @@
     display: none;
   }
   .kbd {
-    @apply inline-flex items-center gap-0.5 rounded border border-line-strong bg-panel-2 px-1.5 py-px font-mono text-[10px] text-muted;
+    @apply inline-flex items-center gap-0.5 rounded-sm border border-line-strong bg-panel-2 px-1.5 py-px font-mono text-[10px] text-muted;
   }
   .btn {
     @apply inline-flex h-9 compact:h-8 shrink-0 items-center whitespace-nowrap gap-2 rounded-lg border border-line-strong bg-panel px-3 text-[13px] font-medium text-fg transition-colors hover:border-accent/50 hover:bg-panel-2;

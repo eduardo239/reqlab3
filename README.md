@@ -12,7 +12,7 @@ Usa tema dark com destaques verdes em contornos e bordas.
 - **Tailwind CSS v4**: os tokens de tema ficam em `src/index.css` (`@theme`)
 - **Zustand**: estado e persistência local (`src/store.ts`)
 - **CodeMirror 6**: editor e visualizador de JSON (`src/components/CodeView.tsx`)
-- **Lucide** para os ícones. As fontes **Inter** e **Geist Mono** (usada em todo texto monospace) vêm embutidas, então funcionam offline
+- **Lucide** para os ícones. As fontes **Geist** (interface) e **Geist Mono** (usada em todo texto monospace) vêm embutidas, então funcionam offline
 - As requisições HTTP saem pelo Rust via **reqwest** (`src-tauri/src/lib.rs`), sem CORS
 - **i18n** próprio (`src/i18n.ts`): inglês (padrão), português e espanhol
 
@@ -21,6 +21,7 @@ Usa tema dark com destaques verdes em contornos e bordas.
 Abra pelo ícone de engrenagem no rodapé da sidebar ou com **Ctrl+,**:
 
 - **Modo compacto**: define `data-density="compact"` no `<html>`, e as classes `compact:` reduzem espaçamentos e tamanhos
+- **Cantos arredondados**: quando desativado, define `data-corners="square"` e zera as variáveis `--radius-*`
 - **Cor de destaque**: 9 cores prontas ou uma cor personalizada. Ela sobrescreve `--color-accent` em runtime
 - **Idioma**: English, Português ou Español
 - **Restaurar dados de exemplo**: recarrega os exemplos da Fake Store API
@@ -52,13 +53,18 @@ usam `fetch` e ficam sujeitas a CORS.
 
 ## Atalhos
 
+Clique com o botão direito numa aba, numa requisição ou numa coleção para renomear, duplicar, excluir ou fechar abas. Duplo clique também renomeia.
+
 | Ação | Tecla |
 |---|---|
 | Enviar | Ctrl+Enter |
 | Salvar | Ctrl+S |
+| Salvar tudo | Ctrl+Shift+S |
 | Buscar | Ctrl+K |
 | Nova requisição | Ctrl+N |
 | Fechar aba | Ctrl+W |
+| Fechar todas as abas | Ctrl+Shift+W |
+| Renomear requisição ativa | F2 |
 | Próxima aba | Ctrl+Tab |
 | Configurações | Ctrl+, |
 

@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, Minus, Plus, Settings2, Square, X } from "lucide-react";
+import { ChevronDown, Copy, CopyX, Minus, Pencil, Plus, SaveAll, Settings2, Square, X } from "lucide-react";
+import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { useStore } from "../store";
@@ -34,6 +35,21 @@ export function TopBar() {
   const t = useT();
   const [editingEnv, setEditingEnv] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const dirtyCount = Object.keys(s.drafts).length;
+  const menu = useMenu();
+
+  const tabMenu = (id: string): MenuEntry[] => {
+    const idx = s.openTabs.indexOf(id);
+    return [
+      { label: t("rename"), icon: <Pencil size={14} />, hint: "F2", onClick: () => menu.setRenaming({ kind: "tab", id }) },
+      { label: t("duplicate"), icon: <Copy size={14} />, onClick: () => s.duplicate(id) },
+      "separator",
+      { label: t("closeTab"), icon: <X size={14} />, hint: "Ctrl+W", onClick: () => s.closeTab(id) },
+      { label: t("closeOthers"), onClick: () => s.closeOthers(id), disabled: s.openTabs.length < 2 },
+      { label: t("closeRight"), onClick: () => s.closeToRight(id), disabled: idx === s.openTabs.length - 1 },
+      { label: t("closeAll"), icon: <CopyX size={14} />, hint: "Ctrl+Shift+W", onClick: s.closeAll },
+    ];
+  };
 
   // Mantém a aba ativa visível quando há muitas abas abertas.
   useEffect(() => {
@@ -62,6 +78,8 @@ export function TopBar() {
               data-active={id === s.activeTabId}
               onClick={() => s.openRequest(id)}
               onAuxClick={(e) => e.button === 1 && s.closeTab(id)}
+              onContextMenu={(e) => menu.open(e, tabMenu(id))}
+              onDoubleClick={() => menu.setRenaming({ kind: "tab", id })}
               className={cx(
                 "group flex h-[34px] compact:h-[30px] shrink-0 cursor-pointer items-center gap-2.5 rounded-lg border pr-2 pl-3 text-[13px]",
                 active
@@ -70,14 +88,18 @@ export function TopBar() {
               )}
             >
               <MethodLabel method={r.method} />
-              <span className="max-w-40 truncate">{r.name}</span>
+              {menu.renaming?.kind === "tab" && menu.renaming.id === id ? (
+                <InlineRename value={r.name} onCommit={(name) => s.renameRequest(id, name)} className="w-40" />
+              ) : (
+                <span className="max-w-40 truncate">{r.name}</span>
+              )}
               {s.drafts[id] && <span className="size-1.5 rounded-full bg-accent-soft" />}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   s.closeTab(id);
                 }}
-                className={cx("rounded p-0.5 text-dim hover:bg-white/10 hover:text-fg", !active && "invisible group-hover:visible")}
+                className={cx("rounded-sm p-0.5 text-dim hover:bg-white/10 hover:text-fg", !active && "invisible group-hover:visible")}
               >
                 <X size={13} />
               </button>
@@ -87,9 +109,21 @@ export function TopBar() {
         <button onClick={() => s.newRequest()} className="ml-1 shrink-0 p-1.5 text-muted hover:text-accent-soft" title={t("newTab")}>
           <Plus size={17} />
         </button>
+        {s.openTabs.length > 1 && (
+          <button onClick={s.closeAll} className="shrink-0 p-1.5 text-muted hover:text-rose-400" title={t("closeAllTitle")}>
+            <CopyX size={16} />
+          </button>
+        )}
       </div>
 
       <div data-tauri-drag-region className="h-full flex-1" />
+
+      {dirtyCount > 0 && (
+        <button className="btn border-accent/60 text-accent-soft" onClick={s.saveAll} title={t("saveAllTitle")}>
+          <SaveAll size={15} /> {t("saveAll")}
+          <span className="rounded-md bg-accent/15 px-1.5 font-mono text-[11px]">{dirtyCount}</span>
+        </button>
+      )}
 
       <Dropdown
         align="right"
@@ -140,7 +174,7 @@ export function TopBar() {
         <Modal title={t("variablesTitle", { env: env.name })} onClose={() => setEditingEnv(false)}>
           <p className="mb-4 text-[13px] text-muted">
             {t("variablesHintBefore")}{" "}
-            <code className="rounded bg-accent/10 px-1 font-mono text-accent-soft">{`{{${t("namePh")}}}`}</code>{" "}
+            <code className="rounded-sm bg-accent/10 px-1 font-mono text-accent-soft">{`{{${t("namePh")}}}`}</code>{" "}
             {t("variablesHintAfter")}
           </p>
           <KeyValueTable

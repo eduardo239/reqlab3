@@ -10,24 +10,31 @@ import { StatusBar } from "./components/StatusBar";
 import { SettingsPage } from "./components/SettingsPage";
 import { LogoMark } from "./components/ui";
 import { useT } from "./i18n";
+import { ContextMenu, useMenu } from "./components/ContextMenu";
 
 /** Aplica as Configurações no <html>: densidade, cor de destaque e idioma. */
 function useApplySettings() {
-  const { compact, accent, language } = useStore((s) => s.settings);
+  const { compact, rounded, accent, language } = useStore((s) => s.settings);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.density = compact ? "compact" : "comfortable";
+    root.dataset.corners = rounded ? "rounded" : "square";
     root.style.setProperty("--color-accent", accent);
     root.style.setProperty("--color-accent-soft", `color-mix(in oklab, ${accent} 70%, white)`);
     root.lang = language;
-  }, [compact, accent, language]);
+  }, [compact, rounded, accent, language]);
 }
 
 function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
       const s = useStore.getState();
+      if (e.key === "F2" && s.activeTabId && s.view === "requests") {
+        e.preventDefault();
+        useMenu.getState().setRenaming({ kind: "tab", id: s.activeTabId });
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey) return;
       const id = s.activeTabId;
       const key = e.key.toLowerCase();
       const run = (fn: () => void) => {
@@ -35,10 +42,12 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
         fn();
       };
       if (key === "enter" && id) run(() => s.send(id));
+      else if (key === "s" && e.shiftKey) run(() => s.saveAll());
       else if (key === "s" && id) run(() => s.save(id));
       else if (key === "k") run(() => searchRef.current?.focus());
       else if (key === ",") run(() => s.setView(s.view === "settings" ? "requests" : "settings"));
       else if (key === "n") run(() => s.newRequest());
+      else if (key === "w" && e.shiftKey) run(() => s.closeAll());
       else if (key === "w" && id) run(() => s.closeTab(id));
       else if (key === "tab" && s.openTabs.length > 1)
         run(() => {
@@ -47,8 +56,17 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
           s.openRequest(s.openTabs[next]);
         });
     };
+    // Desativa o menu nativo do WebView (Recarregar/Inspecionar), exceto em campos de texto.
+    const onContext = (e: MouseEvent) => {
+      const el = e.target as HTMLElement;
+      if (!el.closest("input, textarea, .cm-editor")) e.preventDefault();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("contextmenu", onContext);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("contextmenu", onContext);
+    };
   }, [searchRef]);
 }
 
@@ -91,6 +109,7 @@ export default function App() {
         )}
         <StatusBar />
       </div>
+      <ContextMenu />
     </div>
   );
 }

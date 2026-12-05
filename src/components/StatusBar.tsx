@@ -8,9 +8,12 @@ import { useT, type TKey } from "../i18n";
 const SHORTCUTS: [TKey, string][] = [
   ["scSend", "Ctrl Enter"],
   ["scSave", "Ctrl S"],
+  ["scSaveAll", "Ctrl Shift S"],
   ["scSearch", "Ctrl K"],
   ["scNew", "Ctrl N"],
   ["scClose", "Ctrl W"],
+  ["scCloseAll", "Ctrl Shift W"],
+  ["scRename", "F2"],
   ["scNext", "Ctrl Tab"],
   ["scSettings", "Ctrl ,"],
 ];
@@ -22,6 +25,7 @@ export function StatusBar() {
   const id = s.activeTabId;
   const loading = id ? s.loading[id] : false;
   const res = id ? s.responses[id] : undefined;
+  const dirtyCount = Object.keys(s.drafts).length;
   const state = loading ? "sending" : res?.error ? "error" : "ready";
 
   return (
@@ -37,6 +41,15 @@ export function StatusBar() {
       <span className="text-fg/90">{state === "sending" ? t("statusSending") : state === "error" ? t("error") : t("ready")}</span>
       <span className="text-dim">·</span>
       <span>{t("environmentLabel", { name: s.activeEnv().name })}</span>
+      {dirtyCount > 0 && (
+        <>
+          <span className="text-dim">·</span>
+          <button onClick={s.saveAll} title={t("saveAllTitle")} className="flex items-center gap-1.5 text-accent-soft hover:underline">
+            <span className="size-1.5 rounded-full bg-accent-soft" />
+            {t("unsavedCount", { n: dirtyCount })} — {t("saveAll")}
+          </button>
+        </>
+      )}
       <button onClick={() => setOpen(true)} className="ml-auto flex items-center gap-2 hover:text-fg">
         <Keyboard size={14} /> {t("shortcuts")}
       </button>

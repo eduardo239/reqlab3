@@ -38,7 +38,7 @@ function UrlInput({ req, vars }: { req: RequestItem; vars: KV[] }) {
             <span
               key={i}
               className={cx(
-                "rounded-[5px] outline outline-1 -outline-offset-1",
+                "rounded-sm outline outline-1 -outline-offset-1",
                 known ? "bg-accent/10 text-accent-soft outline-accent/40" : "bg-rose-500/10 text-rose-300 outline-rose-500/40",
               )}
             >
@@ -179,7 +179,7 @@ export function RequestHeader({ id }: { id: string }) {
         <button className="btn-accent h-10 compact:h-8" onClick={() => s.send(id)} disabled={loading} title={t("sendTitle")}>
           {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
           {loading ? t("sending") : t("send")}
-          <span className="rounded border border-accent/40 px-1.5 py-px font-mono text-[10px] text-accent-soft/80">Ctrl ↵</span>
+          <span className="rounded-sm border border-accent/40 px-1.5 py-px font-mono text-[10px] text-accent-soft/80">Ctrl ↵</span>
         </button>
       </div>
     </div>

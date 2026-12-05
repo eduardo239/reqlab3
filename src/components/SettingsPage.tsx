@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, Languages, Palette, RotateCcw, Rows3, Settings } from "lucide-react";
+import { Check, Languages, Palette, RotateCcw, Rows3, Settings, SquareRoundCorner } from "lucide-react";
 import { useStore } from "../store";
 import { LANGUAGES, useT } from "../i18n";
 import { cx } from "../lib/util";
@@ -61,6 +61,12 @@ export function SettingsPage() {
               <div className="flex items-center gap-3">
                 <span className="text-[12.5px] text-muted">{settings.compact ? t("on") : t("off")}</span>
                 <Switch checked={settings.compact} onChange={(compact) => setSettings({ compact })} />
+              </div>
+            </Row>
+            <Row icon={<SquareRoundCorner size={16} />} title={t("corners")} hint={t("cornersHint")}>
+              <div className="flex items-center gap-3">
+                <span className="text-[12.5px] text-muted">{settings.rounded ? t("on") : t("off")}</span>
+                <Switch checked={settings.rounded} onChange={(rounded) => setSettings({ rounded })} />
               </div>
             </Row>
             <div className="border-b border-line px-5 py-5 compact:py-3.5 last:border-b-0">
