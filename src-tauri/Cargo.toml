@@ -1,6 +1,6 @@
 [package]
 name = "reqlab"
-version = "0.2.0"
+version = "0.3.0"
 description = "ReqLab - cliente de API"
 authors = ["eduardo239"]
 edition = "2024"
