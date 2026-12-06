@@ -60,7 +60,7 @@ export function ResponsePanel({ id }: { id: string }) {
 
   return (
     <section className="card">
-      <div className="flex h-16 compact:h-12 shrink-0 items-center gap-3 border-b border-line px-5 compact:px-4">
+      <div className="flex h-14 compact:h-11 shrink-0 items-center gap-3 border-b border-line px-5 compact:px-4">
         <StepChip n="02" />
         <h2 className="text-[17px] compact:text-[15px] font-semibold">{t("response")}</h2>
         {res && !res.error && (

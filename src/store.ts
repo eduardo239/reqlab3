@@ -57,6 +57,12 @@ interface State {
   view: View;
   /** Painel de terminal visível. */
   terminalOpen: boolean;
+  /** Barra lateral recolhida (só ícones). */
+  sidebarCollapsed: boolean;
+  /** Painel de variáveis à direita da requisição. */
+  variablesOpen: boolean;
+  /** Largura do painel de requisição em relação ao de resposta (0,25–0,75). */
+  splitRatio: number;
   /** Último shell escolhido (id de `terminal_shells`). */
   terminalShell: string | null;
   /** Incrementado para pedir ao painel um novo terminal na pasta do workspace. */
@@ -70,6 +76,9 @@ interface State {
   /** Substitui as coleções do workspace pelas lidas da pasta (reqlab/collections). */
   loadWorkspaceCollections: (id: string, collections: Collection[], requests: RequestItem[]) => void;
   setTerminalOpen: (open: boolean) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  setVariablesOpen: (open: boolean) => void;
+  setSplitRatio: (ratio: number) => void;
   openTerminal: () => void;
   setTerminalShell: (id: string) => void;
   current: (id: string) => RequestItem | undefined;
@@ -119,6 +128,9 @@ export const useStore = create<State>()(
       terminalOpen: false,
       terminalShell: null,
       terminalNonce: 0,
+      sidebarCollapsed: false,
+      variablesOpen: true,
+      splitRatio: 0.5,
 
       activeWorkspace: () =>
         get().workspaces.find((w) => w.id === get().activeWorkspaceId) ?? get().workspaces[0],
@@ -188,6 +200,10 @@ export const useStore = create<State>()(
         }),
 
       setTerminalOpen: (terminalOpen) => set({ terminalOpen }),
+
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      setVariablesOpen: (variablesOpen) => set({ variablesOpen }),
+      setSplitRatio: (r) => set({ splitRatio: Math.min(0.75, Math.max(0.25, r)) }),
 
       openTerminal: () => set((s) => ({ terminalOpen: true, terminalNonce: s.terminalNonce + 1 })),
 
@@ -485,6 +501,9 @@ export const useStore = create<State>()(
         activeWorkspaceId: s.activeWorkspaceId,
         terminalOpen: s.terminalOpen,
         terminalShell: s.terminalShell,
+        sidebarCollapsed: s.sidebarCollapsed,
+        variablesOpen: s.variablesOpen,
+        splitRatio: s.splitRatio,
         collections: s.collections,
         requests: s.requests,
         drafts: s.drafts,

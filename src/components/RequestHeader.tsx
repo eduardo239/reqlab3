@@ -101,34 +101,36 @@ export function RequestHeader({ id }: { id: string }) {
 
   return (
     <div className="shrink-0">
-      <div className="flex items-center gap-2 text-[13px] text-muted">
-        <Folder size={14} />
-        <span>{collection?.name}</span>
-        <ChevronRight size={12} className="text-dim" />
-        <span className="text-fg/80">{req.name}</span>
-      </div>
-
-      <div className="mt-3 compact:mt-2 flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <input
-            value={req.name}
-            onChange={(e) => s.updateDraft(id, { name: e.target.value })}
-            className="w-full bg-transparent text-[38px] compact:text-[26px] leading-tight font-bold tracking-[-0.03em] outline-none"
-          />
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-muted">
+              <Folder size={14} />
+              <span className="max-w-48 truncate">{collection?.name}</span>
+              <ChevronRight size={12} className="text-dim" />
+            </span>
+            <input
+              value={req.name}
+              onChange={(e) => s.updateDraft(id, { name: e.target.value })}
+              title={t("rename")}
+              className="min-w-0 flex-1 rounded-md bg-transparent px-1 -mx-1 text-[22px] compact:text-[18px] leading-tight font-semibold tracking-[-0.02em] outline-none hover:bg-white/[0.03] focus:bg-white/[0.04]"
+            />
+            {dirty && <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[11px] text-accent-soft">{t("unsaved")}</span>}
+          </div>
           <input
             value={req.description}
             placeholder={t("addDescription")}
             onChange={(e) => s.updateDraft(id, { description: e.target.value })}
-            className="mt-1.5 compact:mt-0.5 w-full bg-transparent text-[14px] compact:text-[13px] text-muted outline-none placeholder:text-dim"
+            className="mt-0.5 w-full bg-transparent text-[13px] text-muted outline-none placeholder:text-dim"
           />
         </div>
         {dirty && (
-          <button className="btn-icon mt-1" onClick={() => s.discard(id)} title={t("discard")}>
+          <button className="btn-icon" onClick={() => s.discard(id)} title={t("discard")}>
             <Undo2 size={15} />
           </button>
         )}
         <button
-          className={cx("btn mt-1", dirty && "border-accent/60 text-accent-soft")}
+          className={cx("btn", dirty && "border-accent/60 text-accent-soft")}
           onClick={() => s.save(id)}
           title={t("saveTitle")}
         >
@@ -138,7 +140,7 @@ export function RequestHeader({ id }: { id: string }) {
           align="right"
           width="w-44"
           trigger={() => (
-            <button className="btn-icon mt-1">
+            <button className="btn-icon">
               <MoreHorizontal size={16} />
             </button>
           )}
@@ -167,7 +169,7 @@ export function RequestHeader({ id }: { id: string }) {
         </Dropdown>
       </div>
 
-      <div className="mt-5 compact:mt-3 flex h-[60px] compact:h-12 items-center gap-3 rounded-xl border border-line bg-panel pr-2.5 pl-2.5 focus-within:border-accent/50">
+      <div className="mt-3 compact:mt-2 flex h-[54px] compact:h-12 items-center gap-3 rounded-xl border border-line bg-panel pr-2.5 pl-2.5 focus-within:border-accent/50">
         <Dropdown
           width="w-36"
           trigger={(open) => (

@@ -19,6 +19,8 @@ const SHORTCUTS: [TKey, string][] = [
   ["scNext", "Ctrl Tab"],
   ["scSettings", "Ctrl ,"],
   ["scTerminal", "Ctrl `"],
+  ["scSidebar", "Ctrl B"],
+  ["scVariables", "Ctrl E"],
 ];
 
 export function StatusBar() {

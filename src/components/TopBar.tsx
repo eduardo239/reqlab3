@@ -1,13 +1,12 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { AlertTriangle, ChevronDown, Copy, CopyX, Lock, Minus, Pencil, Plus, SaveAll, Settings2, Square, X } from "lucide-react";
+import { Braces, ChevronDown, Copy, CopyX, Minus, Pencil, Plus, SaveAll, Square, X } from "lucide-react";
 import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useT } from "../i18n";
 import { useStore } from "../store";
 import { cx } from "../lib/util";
-import { Dropdown, MenuItem, MethodLabel, Modal } from "./ui";
-import { KeyValueTable } from "./KeyValueTable";
+import { Dropdown, MenuItem, MethodLabel } from "./ui";
 
 function WindowControls() {
   const t = useT();
@@ -33,7 +32,6 @@ export function TopBar() {
   const s = useStore();
   const env = s.activeEnv();
   const t = useT();
-  const [editingEnv, setEditingEnv] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
   const dirtyCount = Object.keys(s.drafts).length;
   const menu = useMenu();
@@ -125,11 +123,14 @@ export function TopBar() {
         </button>
       )}
 
+      {/* Ambiente ativo + painel de variáveis, lado a lado como um só controle. */}
+      <div className="flex h-9 compact:h-8 items-stretch overflow-hidden rounded-lg border border-line-strong bg-panel">
       <Dropdown
         align="right"
         width="w-56"
+        fill
         trigger={(open) => (
-          <button className={cx("btn", open && "border-accent/60")}>
+          <button className={cx("flex h-full items-center gap-2 px-3 text-[13px] font-medium hover:bg-panel-2", open && "bg-panel-2")} title={t("environments")}>
             <span className="size-2 rounded-full bg-accent shadow-[0_0_8px] shadow-accent/70" />
             {env.name}
             <ChevronDown size={14} className="text-muted" />
@@ -151,18 +152,25 @@ export function TopBar() {
                 {e.name}
               </MenuItem>
             ))}
-            <div className="my-1 border-t border-line" />
-            <MenuItem
-              onClick={() => {
-                setEditingEnv(true);
-                close();
-              }}
-            >
-              <Settings2 size={14} className="text-muted" /> {t("editVariables")}
-            </MenuItem>
           </>
         )}
       </Dropdown>
+      <button
+        onClick={() => {
+          const open = s.view === "requests" ? !s.variablesOpen : true;
+          s.setVariablesOpen(open);
+          if (s.view !== "requests") s.setView("requests");
+        }}
+        title={`${t("variables")} (Ctrl+E)`}
+        className={cx(
+          "flex items-center gap-1.5 border-l border-line-strong px-3 text-[13px] transition-colors",
+          s.variablesOpen && s.view === "requests" ? "bg-accent/[0.08] text-accent-soft" : "text-muted hover:bg-panel-2 hover:text-fg",
+        )}
+      >
+        <Braces size={14} /> {t("variables")}
+        <span className="font-mono text-[11px] text-dim">{env.variables.filter((v) => v.enabled && v.key).length}</span>
+      </button>
+      </div>
 
       <button className="btn" onClick={() => s.newRequest()}>
         <Plus size={15} /> {t("newRequest")}
@@ -170,32 +178,6 @@ export function TopBar() {
 
       <WindowControls />
 
-      {editingEnv && (
-        <Modal title={t("variablesTitle", { env: env.name })} onClose={() => setEditingEnv(false)}>
-          <p className="mb-4 text-[13px] text-muted">
-            {t("variablesHintBefore")}{" "}
-            <code className="rounded-sm bg-accent/10 px-1 font-mono text-accent-soft">{`{{${t("namePh")}}}`}</code>{" "}
-            {t("variablesHintAfter")}
-          </p>
-          <KeyValueTable
-            rows={env.variables}
-            onChange={(variables) => s.updateEnv(env.id, { variables })}
-            addLabel={t("addVariable")}
-            keyPlaceholder={t("namePh")}
-            allowSecret
-          />
-          <p className="mt-4 flex items-start gap-2 text-[12.5px] text-muted">
-            <Lock size={13} className="mt-0.5 shrink-0 text-dim" />
-            {t("secretHint")}
-          </p>
-          {s.secretsStatus === "unavailable" && (
-            <p className="mt-2 flex items-start gap-2 text-[12.5px] text-amber-400">
-              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-              {t("secretUnavailable")}
-            </p>
-          )}
-        </Modal>
-      )}
     </header>
   );
 }
