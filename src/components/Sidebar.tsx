@@ -1,5 +1,5 @@
 import { forwardRef, useState } from "react";
-import { BookOpen, Briefcase, Check, ChevronDown, FileDown, FolderGit2, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { BookOpen, Briefcase, Check, ChevronDown, FileDown, FolderGit2, PanelLeftClose, PanelLeftOpen, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useT } from "../i18n";
 import { useStore } from "../store";
@@ -7,12 +7,66 @@ import { cx, timeAgo } from "../lib/util";
 import { Dropdown, LogoMark, MenuItem, MethodLabel } from "./ui";
 import { ImportDialog } from "./ImportDialog";
 
-function Logo() {
+function Logo({ onCollapse, title }: { onCollapse: () => void; title: string }) {
   return (
     <div className="flex items-center gap-2.5 px-5 py-5 compact:py-3.5">
       <LogoMark className="size-8 compact:size-7" />
       <span className="text-[22px] compact:text-[19px] font-bold tracking-tight">reqlab</span>
+      <button onClick={onCollapse} className="ml-auto rounded-md p-1 text-muted hover:bg-white/5 hover:text-fg" title={title}>
+        <PanelLeftClose size={16} />
+      </button>
     </div>
+  );
+}
+
+/** Barra recolhida: só ícones. */
+function Rail({ onImport, searchRef }: { onImport: () => void; searchRef: React.ForwardedRef<HTMLInputElement> }) {
+  const s = useStore();
+  const t = useT();
+  const expand = (then?: () => void) => {
+    s.setSidebarCollapsed(false);
+    if (then) setTimeout(then, 0);
+  };
+  const btn = (active = false) =>
+    cx(
+      "flex size-10 compact:size-9 items-center justify-center rounded-lg border transition-colors",
+      active ? "border-accent/70 bg-accent/[0.08] text-accent-soft" : "border-transparent text-muted hover:border-line-strong hover:text-fg",
+    );
+  return (
+    <aside className="flex w-[60px] shrink-0 flex-col items-center gap-1.5 border-r border-line bg-sidebar py-4 compact:py-3">
+      <LogoMark className="mb-2 size-8 compact:size-7" />
+      <button className={btn()} onClick={() => expand()} title={`${t("expandSidebar")} (Ctrl+B)`}>
+        <PanelLeftOpen size={17} />
+      </button>
+      <div className="my-1.5 w-7 border-t border-line" />
+      <button
+        className={btn()}
+        onClick={() => expand(() => typeof searchRef === "object" && searchRef?.current?.focus())}
+        title={`${t("search")} (Ctrl+K)`}
+      >
+        <Search size={17} />
+      </button>
+      <button className={btn()} onClick={() => s.newRequest()} title={`${t("newRequest")} (Ctrl+N)`}>
+        <Plus size={17} />
+      </button>
+      <button className={btn()} onClick={onImport} title={t("importTitle")}>
+        <FileDown size={17} />
+      </button>
+      <button className={btn(s.view === "workspace")} onClick={() => s.setView(s.view === "workspace" ? "requests" : "workspace")} title={t("workspaceSettings")}>
+        <FolderGit2 size={17} />
+      </button>
+      <div className="flex-1" />
+      <button className={btn(s.view === "docs")} onClick={() => s.setView(s.view === "docs" ? "requests" : "docs")} title={t("docs")}>
+        <BookOpen size={17} />
+      </button>
+      <button
+        className={btn(s.view === "settings")}
+        onClick={() => s.setView(s.view === "settings" ? "requests" : "settings")}
+        title={`${t("settings")} (Ctrl+,)`}
+      >
+        <Settings size={17} />
+      </button>
+    </aside>
   );
 }
 
@@ -52,9 +106,17 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
   const q = s.search.trim().toLowerCase();
   const ws = s.activeWorkspace();
 
+  if (s.sidebarCollapsed)
+    return (
+      <>
+        <Rail onImport={() => setImporting(true)} searchRef={searchRef} />
+        {importing && <ImportDialog onClose={() => setImporting(false)} />}
+      </>
+    );
+
   return (
     <aside className="flex w-[244px] shrink-0 flex-col border-r border-line bg-sidebar">
-      <Logo />
+      <Logo onCollapse={() => s.setSidebarCollapsed(true)} title={`${t("collapseSidebar")} (Ctrl+B)`} />
 
       <div className="px-4">
         <Dropdown

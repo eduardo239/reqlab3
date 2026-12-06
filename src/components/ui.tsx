@@ -64,11 +64,14 @@ export function Dropdown({
   children,
   align = "left",
   width = "w-48",
+  fill = false,
 }: {
   trigger: (open: boolean) => ReactNode;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
   width?: string;
+  /** Ocupa toda a altura do contêiner (gatilho dentro de um grupo de botões). */
+  fill?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,8 +89,10 @@ export function Dropdown({
     };
   }, [open]);
   return (
-    <div ref={ref} className="relative">
-      <div onClick={() => setOpen((o) => !o)}>{trigger(open)}</div>
+    <div ref={ref} className={cx("relative", fill && "h-full")}>
+      <div className={cx(fill && "h-full")} onClick={() => setOpen((o) => !o)}>
+        {trigger(open)}
+      </div>
       {open && (
         <div
           className={cx(

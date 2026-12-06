@@ -16,6 +16,8 @@ import { useT } from "./i18n";
 import { useWorkspaceSync } from "./lib/workspaceSync";
 import { useSecretsSync } from "./lib/secrets";
 import { useAutoUpdate } from "./lib/updater";
+import { SplitPanes } from "./components/SplitPanes";
+import { VariablesPanel } from "./components/VariablesPanel";
 import { ContextMenu, useMenu } from "./components/ContextMenu";
 
 /** Aplica as Configurações no <html>: densidade, cor de destaque e idioma. */
@@ -62,7 +64,16 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
       if (key === "enter" && id) run(() => (s.loading[id] ? s.cancel(id) : s.send(id)));
       else if (key === "s" && e.shiftKey) run(() => s.saveAll());
       else if (key === "s" && id) run(() => s.save(id));
-      else if (key === "k") run(() => searchRef.current?.focus());
+      else if (key === "k")
+        run(() => {
+          // Com a barra recolhida, abre antes de focar a busca.
+          if (s.sidebarCollapsed) {
+            s.setSidebarCollapsed(false);
+            setTimeout(() => searchRef.current?.focus(), 0);
+          } else searchRef.current?.focus();
+        });
+      else if (key === "b") run(() => s.setSidebarCollapsed(!s.sidebarCollapsed));
+      else if (key === "e" && !e.shiftKey) run(() => s.setVariablesOpen(!s.variablesOpen));
       else if (key === ",") run(() => s.setView(s.view === "settings" ? "requests" : "settings"));
       else if (key === "n") run(() => s.newRequest());
       else if (key === "w" && e.shiftKey) run(() => s.closeAll());
@@ -123,11 +134,28 @@ function LazyTerminal() {
   );
 }
 
+/** true quando o elemento é mais estreito que `limit` (acompanha redimensionamentos). */
+function useNarrow(ref: React.RefObject<HTMLElement | null>, limit: number) {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < limit));
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  return narrow;
+}
+
 export default function App() {
   const activeId = useStore((s) => s.activeTabId);
   const exists = useStore((s) => (activeId ? s.requests.some((r) => r.id === activeId) : false));
   const newRequest = useStore((s) => s.newRequest);
   const view = useStore((s) => s.view);
+  const variablesOpen = useStore((s) => s.variablesOpen);
+  // Abaixo de ~1150 px de área útil o painel de variáveis abre por cima, sem espremer requisição/resposta.
+  const mainRef = useRef<HTMLElement>(null);
+  const narrow = useNarrow(mainRef, 1150);
   const t = useT();
   const searchRef = useRef<HTMLInputElement>(null);
   useShortcuts(searchRef);
@@ -149,14 +177,14 @@ export default function App() {
           <DocsPage />
         ) : activeId && exists ? (
           <main
-            key={activeId}
-            className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-9 pt-8 pb-7 compact:gap-3 compact:px-6 compact:pt-5 compact:pb-4"
+            ref={mainRef}
+            className="relative flex min-h-0 flex-1 gap-4 overflow-hidden px-6 pt-5 pb-5 compact:gap-3 compact:px-4 compact:pt-3 compact:pb-3"
           >
-            <RequestHeader id={activeId} />
-            <div className="grid min-h-0 flex-1 grid-cols-2 gap-5 compact:gap-3">
-              <RequestPanel id={activeId} />
-              <ResponsePanel id={activeId} />
+            <div key={activeId} className="flex min-w-0 flex-1 flex-col gap-4 compact:gap-3">
+              <RequestHeader id={activeId} />
+              <SplitPanes left={<RequestPanel id={activeId} />} right={<ResponsePanel id={activeId} />} />
             </div>
+            {variablesOpen && <VariablesPanel requestId={activeId} overlay={narrow} />}
           </main>
         ) : (
           <main className="flex flex-1 flex-col items-center justify-center gap-4 text-center">

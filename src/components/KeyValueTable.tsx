@@ -15,6 +15,8 @@ interface Props {
   allowFiles?: boolean;
   /** Permite marcar cada linha como secreta (valor mascarado; variáveis de ambiente). */
   allowSecret?: boolean;
+  /** Versão estreita (painéis laterais). */
+  dense?: boolean;
 }
 
 function Check({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
@@ -37,7 +39,7 @@ function Check({ checked, onChange }: { checked: boolean; onChange: (v: boolean)
   );
 }
 
-export function KeyValueTable({ rows, onChange, addLabel, showDescription = true, keyPlaceholder, allowFiles, allowSecret }: Props) {
+export function KeyValueTable({ rows, onChange, addLabel, showDescription = true, keyPlaceholder, allowFiles, allowSecret, dense }: Props) {
   const t = useT();
   const [revealed, setRevealed] = useState<Set<string>>(new Set());
   const toggleReveal = (id: string) =>
@@ -48,14 +50,19 @@ export function KeyValueTable({ rows, onChange, addLabel, showDescription = true
     });
   const update = (id: string, patch: Partial<KV>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const allOn = rows.length > 0 && rows.every((r) => r.enabled);
-  const cols = showDescription ? "grid-cols-[40px_1fr_1fr_1.2fr_32px]" : "grid-cols-[40px_1fr_1.4fr_32px]";
+  const cols = dense
+    ? "grid-cols-[24px_minmax(0,1fr)_minmax(0,1.3fr)_20px]"
+    : showDescription
+      ? "grid-cols-[40px_1fr_1fr_1.2fr_32px]"
+      : "grid-cols-[40px_1fr_1.4fr_32px]";
+  const pad = dense ? "px-2.5 py-2 compact:py-1.5" : "px-3 py-2.5 compact:py-1.5";
   const input =
     "w-full min-w-0 bg-transparent font-mono text-[13px] text-fg outline-none placeholder:text-dim focus:text-accent-soft";
 
   return (
     <div>
       <div className="overflow-hidden rounded-lg border border-line">
-        <div className={cx("grid items-center border-b border-line bg-panel-2 px-3 py-2.5 compact:py-1.5 text-[12.5px] font-medium text-muted", cols)}>
+        <div className={cx("grid items-center border-b border-line bg-panel-2 text-[12.5px] font-medium text-muted", pad, cols)}>
           <Check checked={allOn} onChange={(v) => onChange(rows.map((r) => ({ ...r, enabled: v })))} />
           <span>{t("key")}</span>
           <span>{t("value")}</span>
@@ -67,7 +74,8 @@ export function KeyValueTable({ rows, onChange, addLabel, showDescription = true
           <div
             key={r.id}
             className={cx(
-              "group grid items-center gap-x-2 border-b border-line px-3 py-2.5 compact:py-1.5 last:border-b-0 hover:bg-white/[0.015]",
+              "group grid items-center gap-x-2 border-b border-line last:border-b-0 hover:bg-white/[0.015]",
+              pad,
               cols,
               !r.enabled && "opacity-50",
             )}
