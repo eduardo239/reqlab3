@@ -1,4 +1,12 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+
+/** Abre o seletor de arquivo do sistema e devolve o caminho escolhido (null se cancelar ou fora do app). */
+export async function pickFile(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const path = await openDialog({ multiple: false, directory: false });
+  return typeof path === "string" ? path : null;
+}
 
 // Ponte com os comandos Rust de src-tauri/src/terminal.rs e src-tauri/src/git.rs.
 

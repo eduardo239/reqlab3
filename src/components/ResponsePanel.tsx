@@ -35,6 +35,7 @@ function StatusBadge({ status, text }: { status: number; text: string }) {
 export function ResponsePanel({ id }: { id: string }) {
   const res = useStore((s) => s.responses[id]);
   const loading = useStore((s) => !!s.loading[id]);
+  const cancel = useStore((s) => s.cancel);
   const t = useT();
   const [tab, setTab] = useState<"body" | "headers">("body");
   const [view, setView] = useState<View>("pretty");
@@ -90,6 +91,9 @@ export function ResponsePanel({ id }: { id: string }) {
         {loading && !res ? (
           <div className="flex h-full items-center justify-center gap-2 text-[13px] text-muted">
             <Loader2 size={16} className="animate-spin text-accent-soft" /> {t("sendingRequest")}
+            <button className="btn ml-2 h-7 px-2.5 text-[12px]" onClick={() => cancel(id)}>
+              {t("cancel")}
+            </button>
           </div>
         ) : !res ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">

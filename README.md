@@ -80,7 +80,7 @@ npm run tauri build    # gera .msi e .exe em src-tauri/target/release/bundle
 No Linux (Ubuntu/Debian), instale antes as dependências de build e gere os pacotes:
 
 ```bash
-sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev patchelf file
 ```
 
 ```bash

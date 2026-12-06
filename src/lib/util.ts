@@ -1,4 +1,4 @@
-import type { KV } from "../types";
+import type { KV, RequestItem } from "../types";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -9,6 +9,18 @@ export const kv = (key = "", value = "", description = "", enabled = true): KV =
   value,
   description,
 });
+
+/** Campos de corpo de uma requisição nova (JSON vazio = sem corpo). */
+export const EMPTY_BODY: Pick<RequestItem, "body" | "bodyType" | "form" | "multipart" | "bodyFile"> = {
+  body: "",
+  bodyType: "json",
+  form: [],
+  multipart: [],
+  bodyFile: "",
+};
+
+/** Último trecho de um caminho Windows ou Unix. */
+export const baseName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 export function formatBytes(n: number) {
   if (n < 1024) return `${n} B`;

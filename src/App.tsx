@@ -14,6 +14,7 @@ import { DocsPage } from "./components/DocsPage";
 import { LogoMark } from "./components/ui";
 import { useT } from "./i18n";
 import { useWorkspaceSync } from "./lib/workspaceSync";
+import { useSecretsSync } from "./lib/secrets";
 import { ContextMenu, useMenu } from "./components/ContextMenu";
 
 /** Aplica as Configurações no <html>: densidade, cor de destaque e idioma. */
@@ -45,6 +46,11 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
         useMenu.getState().setRenaming({ kind: "tab", id: s.activeTabId });
         return;
       }
+      if (e.key === "Escape" && s.activeTabId && s.loading[s.activeTabId]) {
+        e.preventDefault();
+        s.cancel(s.activeTabId);
+        return;
+      }
       if (!e.ctrlKey && !e.metaKey) return;
       const id = s.activeTabId;
       const key = e.key.toLowerCase();
@@ -52,7 +58,7 @@ function useShortcuts(searchRef: React.RefObject<HTMLInputElement | null>) {
         e.preventDefault();
         fn();
       };
-      if (key === "enter" && id) run(() => s.send(id));
+      if (key === "enter" && id) run(() => (s.loading[id] ? s.cancel(id) : s.send(id)));
       else if (key === "s" && e.shiftKey) run(() => s.saveAll());
       else if (key === "s" && id) run(() => s.save(id));
       else if (key === "k") run(() => searchRef.current?.focus());
@@ -126,6 +132,7 @@ export default function App() {
   useShortcuts(searchRef);
   useApplySettings();
   useWorkspaceSync();
+  useSecretsSync();
 
   return (
     <div className="flex h-full">

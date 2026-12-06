@@ -1,13 +1,139 @@
 import { useState } from "react";
-import { Check, Info, SquareTerminal, Wand2 } from "lucide-react";
+import { Check, ChevronDown, FileUp, Info, SquareTerminal, Wand2, X } from "lucide-react";
 import { useRequest, useStore } from "../store";
-import type { AuthType } from "../types";
-import { cx, prettyJson } from "../lib/util";
-import { toCurl } from "../lib/http";
+import { BODY_TYPES, type AuthType, type BodyType, type RequestItem } from "../types";
+import { baseName, cx, prettyJson } from "../lib/util";
+import { CONTENT_TYPES, hasBody, toCurl } from "../lib/http";
+import { pickFile } from "../lib/native";
 import { KeyValueTable } from "./KeyValueTable";
 import { CodeView } from "./CodeView";
-import { StepChip, Tab, useCopy } from "./ui";
-import { useT } from "../i18n";
+import { Dropdown, MenuItem, StepChip, Tab, useCopy } from "./ui";
+import { useT, type TKey } from "../i18n";
+
+const BODY_LABEL: Record<BodyType, TKey> = {
+  none: "bodyNone",
+  json: "bodyJson",
+  text: "bodyText",
+  xml: "bodyXml",
+  form: "bodyForm",
+  multipart: "bodyMultipart",
+  binary: "bodyBinary",
+};
+
+/** Content-Type efetivo, para o rodapé. */
+const contentTypeOf = (req: RequestItem) => {
+  const custom = req.headers.find((h) => h.enabled && h.key.toLowerCase() === "content-type")?.value;
+  return custom || (req.bodyType === "multipart" ? "multipart/form-data" : (CONTENT_TYPES[req.bodyType] ?? ""));
+};
+
+function BodyEditor({ req }: { req: RequestItem }) {
+  const update = useStore((s) => s.updateDraft);
+  const t = useT();
+  const id = req.id;
+  const raw = req.bodyType === "json" || req.bodyType === "text" || req.bodyType === "xml";
+  const placeholder = req.bodyType === "json" ? '{ "key": "value" }' : req.bodyType === "xml" ? "<root></root>" : "";
+
+  return (
+    <div className="flex h-full min-h-[240px] flex-col overflow-hidden rounded-lg border border-line bg-code">
+      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3 text-[12px]">
+        <Dropdown
+          width="w-52"
+          trigger={(open) => (
+            <button
+              className={cx(
+                "flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-soft",
+                open ? "border-accent/70" : "border-accent/40",
+              )}
+            >
+              {t(BODY_LABEL[req.bodyType])}
+              <ChevronDown size={12} className="text-muted" />
+            </button>
+          )}
+        >
+          {(close) =>
+            BODY_TYPES.map((type) => (
+              <MenuItem
+                key={type}
+                onClick={() => {
+                  update(id, { bodyType: type });
+                  close();
+                }}
+              >
+                <span className={cx("flex-1", type === req.bodyType && "text-accent-soft")}>{t(BODY_LABEL[type])}</span>
+                {CONTENT_TYPES[type] && <span className="font-mono text-[10.5px] text-dim">{CONTENT_TYPES[type]}</span>}
+              </MenuItem>
+            ))
+          }
+        </Dropdown>
+        {req.bodyType === "json" && (
+          <button
+            onClick={() => {
+              const p = prettyJson(req.body);
+              if (p) update(id, { body: p });
+            }}
+            className="ml-auto flex items-center gap-1.5 text-muted hover:text-accent-soft"
+          >
+            <Wand2 size={13} /> {t("format")}
+          </button>
+        )}
+      </div>
+
+      {raw && (
+        <div className="min-h-0 flex-1 overflow-auto">
+          <CodeView
+            value={req.body}
+            onChange={(body) => update(id, { body })}
+            language={req.bodyType === "json" ? "json" : "text"}
+            placeholder={placeholder}
+          />
+        </div>
+      )}
+
+      {req.bodyType === "none" && (
+        <div className="flex flex-1 items-center justify-center p-6 text-[13px] text-muted">{t("bodyNoneHint")}</div>
+      )}
+
+      {(req.bodyType === "form" || req.bodyType === "multipart") && (
+        <div className="min-h-0 flex-1 overflow-auto bg-panel p-4">
+          {req.bodyType === "form" ? (
+            <KeyValueTable rows={req.form} onChange={(form) => update(id, { form })} addLabel={t("addField")} showDescription={false} />
+          ) : (
+            <KeyValueTable
+              rows={req.multipart}
+              onChange={(multipart) => update(id, { multipart })}
+              addLabel={t("addField")}
+              showDescription={false}
+              allowFiles
+            />
+          )}
+        </div>
+      )}
+
+      {req.bodyType === "binary" && (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-panel p-6 text-center">
+          <p className="text-[13px] text-muted">{t("binaryHint")}</p>
+          <div className="flex max-w-full items-center gap-2">
+            <button
+              className="btn"
+              onClick={async () => {
+                const path = await pickFile();
+                if (path) update(id, { bodyFile: path });
+              }}
+            >
+              <FileUp size={14} /> {req.bodyFile ? baseName(req.bodyFile) : t("chooseFile")}
+            </button>
+            {req.bodyFile && (
+              <button className="btn-icon" onClick={() => update(id, { bodyFile: "" })} title={t("remove")}>
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          {req.bodyFile && <code className="max-w-full truncate font-mono text-[11.5px] text-dim">{req.bodyFile}</code>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 type TabId = "params" | "headers" | "body" | "auth";
 
@@ -78,23 +204,7 @@ export function RequestPanel({ id }: { id: string }) {
               <span className="text-dim">{t("noBodyHint")}</span>
             </div>
           ) : (
-            <div className="flex h-full min-h-[240px] flex-col overflow-hidden rounded-lg border border-line bg-code">
-              <div className="flex h-10 shrink-0 items-center gap-3 border-b border-line px-3 text-[12px]">
-                <span className="rounded-md border border-accent/40 px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-soft">JSON</span>
-                <button
-                  onClick={() => {
-                    const p = prettyJson(req.body);
-                    if (p) update(id, { body: p });
-                  }}
-                  className="ml-auto flex items-center gap-1.5 text-muted hover:text-accent-soft"
-                >
-                  <Wand2 size={13} /> {t("format")}
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto">
-                <CodeView value={req.body} onChange={(body) => update(id, { body })} placeholder='{ "chave": "valor" }' />
-              </div>
-            </div>
+            <BodyEditor req={req} />
           ))}
 
         {tab === "auth" && (
@@ -156,8 +266,8 @@ export function RequestPanel({ id }: { id: string }) {
         <Info size={14} className="text-dim" />
         {noBody
           ? t("footerNoBody", { method: req.method })
-          : req.body.trim()
-            ? t("footerJsonBody")
+          : hasBody(req)
+            ? t("footerBodyAs", { type: contentTypeOf(req) })
             : t("footerNoBodyDefined")}
       </div>
     </section>

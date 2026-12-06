@@ -1,10 +1,14 @@
 mod files;
 mod git;
+mod secrets;
 mod terminal;
 
 use serde::{Deserialize, Serialize};
-use std::sync::OnceLock;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use tauri::State;
+use tokio::sync::oneshot;
 
 /// Tempo máximo de uma requisição inteira (conexão + resposta).
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -12,13 +16,92 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Tamanho máximo da resposta carregada na memória (50 MB).
 const MAX_RESPONSE_BYTES: usize = 50 * 1024 * 1024;
+/// Tamanho máximo de cada arquivo enviado no corpo (100 MB).
+const MAX_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
 
 #[derive(Deserialize)]
 pub struct HttpRequest {
     method: String,
     url: String,
     headers: Vec<(String, String)>,
-    body: Option<String>,
+    body: Option<Body>,
+}
+
+/// Corpo montado pelo frontend (`buildBody` em src/lib/http.ts).
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+enum Body {
+    /// JSON, texto, XML ou x-www-form-urlencoded já codificado.
+    Text { content: String },
+    /// multipart/form-data: campos de texto ou arquivos locais.
+    Multipart { parts: Vec<FormPart> },
+    /// Conteúdo de um arquivo local como corpo.
+    File { path: String },
+}
+
+#[derive(Deserialize)]
+struct FormPart {
+    name: String,
+    /// Texto do campo ou caminho do arquivo quando `file` é true.
+    value: String,
+    file: bool,
+}
+
+/// Lê um arquivo a enviar. Erros viram códigos que o frontend traduz (ver `src/store.ts`).
+async fn read_upload(path: &str) -> Result<Vec<u8>, String> {
+    let meta = tokio::fs::metadata(path).await.map_err(|_| format!("file_not_found:{path}"))?;
+    if !meta.is_file() {
+        return Err(format!("file_not_found:{path}"));
+    }
+    if meta.len() > MAX_UPLOAD_BYTES {
+        return Err(format!("file_too_large:{MAX_UPLOAD_BYTES}:{path}"));
+    }
+    tokio::fs::read(path).await.map_err(|e| format!("{path}: {e}"))
+}
+
+/// Tipo MIME pela extensão (só os mais comuns; o resto vai como octet-stream).
+fn mime_for(path: &str) -> &'static str {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "txt" | "log" => "text/plain",
+        "csv" => "text/csv",
+        "html" | "htm" => "text/html",
+        "zip" => "application/zip",
+        _ => "application/octet-stream",
+    }
+}
+
+async fn multipart_form(parts: Vec<FormPart>) -> Result<reqwest::multipart::Form, String> {
+    let mut form = reqwest::multipart::Form::new();
+    for p in parts {
+        form = if p.file {
+            let bytes = read_upload(&p.value).await?;
+            let file_name = std::path::Path::new(&p.value)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let part = reqwest::multipart::Part::bytes(bytes)
+                .file_name(file_name)
+                .mime_str(mime_for(&p.value))
+                .map_err(|e| e.to_string())?;
+            form.part(p.name, part)
+        } else {
+            form.text(p.name, p.value)
+        };
+    }
+    Ok(form)
 }
 
 #[derive(Serialize)]
@@ -54,9 +137,34 @@ fn map_err(e: reqwest::Error) -> String {
     }
 }
 
+/// Requisições em andamento: id da chamada -> sinal de cancelamento.
+#[derive(Default)]
+struct InFlight(Mutex<HashMap<String, oneshot::Sender<()>>>);
+
 /// Envia a requisição pelo Rust (reqwest): sem restrições de CORS do WebView.
+/// `id` identifica a chamada para `cancel_request`.
 #[tauri::command]
-async fn send_request(req: HttpRequest) -> Result<HttpResponse, String> {
+async fn send_request(id: String, req: HttpRequest, inflight: State<'_, InFlight>) -> Result<HttpResponse, String> {
+    let (tx, rx) = oneshot::channel();
+    inflight.0.lock().unwrap().insert(id.clone(), tx);
+    // Ao cancelar, o futuro da requisição é descartado e a conexão é fechada.
+    let result = tokio::select! {
+        r = perform(req) => r,
+        _ = rx => Err("cancelled".to_string()),
+    };
+    inflight.0.lock().unwrap().remove(&id);
+    result
+}
+
+/// Cancela uma requisição em andamento. Não faz nada se ela já terminou.
+#[tauri::command]
+fn cancel_request(id: String, inflight: State<'_, InFlight>) {
+    if let Some(tx) = inflight.0.lock().unwrap().remove(&id) {
+        let _ = tx.send(());
+    }
+}
+
+async fn perform(req: HttpRequest) -> Result<HttpResponse, String> {
     let method = reqwest::Method::from_bytes(req.method.to_uppercase().as_bytes())
         .map_err(|e| format!("Invalid method: {e}"))?;
 
@@ -69,9 +177,12 @@ async fn send_request(req: HttpRequest) -> Result<HttpResponse, String> {
     for (k, v) in &req.headers {
         builder = builder.header(k, v);
     }
-    if let Some(body) = req.body {
-        builder = builder.body(body);
-    }
+    builder = match req.body {
+        None => builder,
+        Some(Body::Text { content }) => builder.body(content),
+        Some(Body::File { path }) => builder.body(read_upload(&path).await?),
+        Some(Body::Multipart { parts }) => builder.multipart(multipart_form(parts).await?),
+    };
 
     let started = Instant::now();
     let mut res = builder.send().await.map_err(map_err)?;
@@ -113,8 +224,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(terminal::Terminals::default())
+        .manage(InFlight::default())
         .invoke_handler(tauri::generate_handler![
             send_request,
+            cancel_request,
             terminal::terminal_shells,
             terminal::terminal_spawn,
             terminal::terminal_write,
@@ -128,6 +241,8 @@ pub fn run() {
             files::collections_sync,
             files::collections_read,
             files::docs_write,
+            secrets::secrets_load,
+            secrets::secrets_apply,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

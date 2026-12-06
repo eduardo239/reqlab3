@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Collection, Environment, HistoryEntry, RequestItem, ResponseData, Workspace } from "./types";
 import { DEFAULT_WORKSPACE_ID, seedCollections, seedEnvironments, seedRequests, seedWorkspaces } from "./lib/seed";
-import { InvalidUrlError, REQUEST_TIMEOUT_S, sendRequest } from "./lib/http";
-import { uid } from "./lib/util";
+import { CancelledError, FileInBrowserError, InvalidUrlError, REQUEST_TIMEOUT_S, cancelRequest, sendRequest } from "./lib/http";
+import { EMPTY_BODY, kv, uid } from "./lib/util";
+import type { ImportResult } from "./lib/importers";
 import { translate, type Language } from "./i18n";
 
 export interface Settings {
@@ -45,6 +46,8 @@ interface State {
   responses: Record<string, ResponseData>;
   loading: Record<string, boolean>;
   search: string;
+  /** Cofre de senhas do sistema (variáveis secretas): carregando, ok ou indisponível. */
+  secretsStatus: "loading" | "ok" | "unavailable";
   settings: Settings;
   view: View;
   /** Painel de terminal visível. */
@@ -80,6 +83,8 @@ interface State {
   duplicate: (id: string) => void;
   remove: (id: string) => void;
   addCollection: () => void;
+  /** Adiciona coleções importadas ao workspace ativo e as variáveis novas ao ambiente ativo. */
+  importData: (result: ImportResult) => { collections: number; requests: number; variables: string[] };
   renameCollection: (id: string, name: string) => void;
   /** Exclui a coleção e todas as requisições dela (rascunhos e abas incluídos). */
   removeCollection: (id: string) => void;
@@ -88,6 +93,8 @@ interface State {
   updateEnv: (id: string, patch: Partial<Environment>) => void;
   setSearch: (s: string) => void;
   send: (id: string) => Promise<void>;
+  /** Cancela a requisição em andamento da aba. */
+  cancel: (id: string) => void;
   clearHistory: () => void;
   setSettings: (patch: Partial<Settings>) => void;
   setView: (view: View) => void;
@@ -101,6 +108,7 @@ export const useStore = create<State>()(
       responses: {},
       loading: {},
       search: "",
+      secretsStatus: "loading",
       settings: DEFAULT_SETTINGS,
       view: "requests",
       terminalOpen: false,
@@ -242,7 +250,7 @@ export const useStore = create<State>()(
           url: "{{base_url}}/",
           params: [],
           headers: [],
-          body: "",
+          ...EMPTY_BODY,
           auth: { type: "none", token: "", username: "", password: "" },
         };
         set({ requests: [...s.requests, req] });
@@ -302,6 +310,54 @@ export const useStore = create<State>()(
           ],
         })),
 
+      importData: (result) => {
+        const s = get();
+        const env = s.activeEnv();
+        const variables = [...env.variables];
+        const rename = new Map<string, string>();
+        const added: string[] = [];
+        for (const v of result.variables) {
+          const existing = variables.find((x) => x.key === v.key);
+          if (!existing) {
+            // Nomes de credencial já entram como secretos (valor no cofre do sistema).
+            variables.push({ ...kv(v.key, v.value, v.description), secret: /token|secret|pass|pwd|api_?key/i.test(v.key) || undefined });
+            added.push(v.key);
+          } else if (v.value && existing.value !== v.value) {
+            // Já existe com outro valor (ex.: base_url de outra API): cria `nome_2` e ajusta as requisições.
+            let n = 2;
+            while (variables.some((x) => x.key === `${v.key}_${n}`)) n++;
+            const key = `${v.key}_${n}`;
+            rename.set(v.key, key);
+            variables.push(kv(key, v.value, v.description));
+            added.push(key);
+          }
+        }
+        const fixVars = <T,>(r: T): T =>
+          rename.size
+            ? JSON.parse(
+                JSON.stringify(r).replace(/\{\{\s*([\w.-]+)\s*\}\}/g, (m, name: string) =>
+                  rename.has(name) ? `{{${rename.get(name)}}}` : m,
+                ),
+              )
+            : r;
+
+        const collections: Collection[] = [];
+        const requests: RequestItem[] = [];
+        result.collections.forEach((c, i) => {
+          const col: Collection = { id: uid(), workspaceId: s.activeWorkspaceId, name: c.name, expanded: i === 0 };
+          collections.push(col);
+          for (const r of c.requests) requests.push({ ...fixVars(r), id: uid(), collectionId: col.id });
+        });
+        set((st) => ({
+          collections: [...st.collections, ...collections],
+          requests: [...st.requests, ...requests],
+          environments: st.environments.map((e) => (e.id === env.id ? { ...e, variables } : e)),
+          view: "requests",
+        }));
+        if (requests[0]) get().openRequest(requests[0].id);
+        return { collections: collections.length, requests: requests.length, variables: added };
+      },
+
       removeCollection: (id) =>
         set((s) => {
           const reqIds = new Set(s.requests.filter((r) => r.collectionId === id).map((r) => r.id));
@@ -338,18 +394,27 @@ export const useStore = create<State>()(
         if (!req || get().loading[id]) return;
         set((s) => ({ loading: { ...s.loading, [id]: true } }));
         let res: ResponseData;
+        let cancelled = false;
         try {
           res = await sendRequest(req, get().activeEnv().variables);
         } catch (e) {
           const lang = get().settings.language;
           const raw = e instanceof Error ? e.message : String(e);
           let msg = raw;
-          if (e instanceof InvalidUrlError) msg = translate(lang, "errInvalidUrl", { url: e.url });
+          if (e instanceof CancelledError) {
+            cancelled = true;
+            msg = translate(lang, "errCancelled");
+          } else if (e instanceof InvalidUrlError) msg = translate(lang, "errInvalidUrl", { url: e.url });
           else if (e instanceof DOMException && e.name === "TimeoutError")
             msg = translate(lang, "errTimeout", { s: REQUEST_TIMEOUT_S });
           // Códigos enviados pelo Rust (src-tauri/src/lib.rs).
           else if (raw.startsWith("timeout:")) msg = translate(lang, "errTimeout", { s: raw.split(":")[1] });
-          else if (raw.startsWith("too_large:"))
+          else if (e instanceof FileInBrowserError) msg = translate(lang, "errFileBrowser");
+          else if (raw.startsWith("file_not_found:")) msg = translate(lang, "errFileNotFound", { path: raw.slice(15) });
+          else if (raw.startsWith("file_too_large:")) {
+            const [, bytes, ...path] = raw.split(":");
+            msg = translate(lang, "errFileTooLarge", { path: path.join(":"), mb: Math.round(Number(bytes) / 1024 / 1024) });
+          } else if (raw.startsWith("too_large:"))
             msg = translate(lang, "errTooLarge", { mb: Math.round(Number(raw.split(":")[1]) / 1024 / 1024) });
           res = { status: 0, statusText: "", headers: [], body: "", timeMs: 0, size: 0, error: msg };
         }
@@ -366,9 +431,12 @@ export const useStore = create<State>()(
         set((s) => ({
           responses: { ...s.responses, [id]: res },
           loading: { ...s.loading, [id]: false },
-          history: [entry, ...s.history].slice(0, 50),
+          // Requisições canceladas não entram no histórico.
+          history: cancelled ? s.history : [entry, ...s.history].slice(0, 50),
         }));
       },
+
+      cancel: (id) => cancelRequest(id),
 
       clearHistory: () => set({ history: [] }),
 
@@ -380,11 +448,22 @@ export const useStore = create<State>()(
     }),
     {
       name: "reqlab-store",
-      version: 3,
+      version: 4,
       // v1 usava dummyjson.com — troca pelos exemplos da Fake Store API.
       migrate: (persisted, version) => {
-        const old = (persisted ?? {}) as Record<string, unknown>;
+        let old = (persisted ?? {}) as Record<string, unknown>;
         if (version < 2) return { ...old, ...seedData(), settings: DEFAULT_SETTINGS };
+        if (version < 4) {
+          // v4: tipos de corpo. Requisições antigas sempre enviavam o corpo como JSON.
+          const fill = (r: RequestItem): RequestItem => ({ ...EMPTY_BODY, ...r });
+          old = {
+            ...old,
+            requests: ((old.requests as RequestItem[] | undefined) ?? []).map(fill),
+            drafts: Object.fromEntries(
+              Object.entries((old.drafts as Record<string, RequestItem> | undefined) ?? {}).map(([k, r]) => [k, fill(r)]),
+            ),
+          };
+        }
         if (version < 3) {
           // v3: workspaces. As coleções existentes vão para o workspace padrão.
           const lang = (old.settings as Settings | undefined)?.language ?? "en";
@@ -406,7 +485,11 @@ export const useStore = create<State>()(
         drafts: s.drafts,
         openTabs: s.openTabs,
         activeTabId: s.activeTabId,
-        environments: s.environments,
+        // Valores secretos ficam no cofre do sistema (src/lib/secrets.ts), nunca no localStorage.
+        environments: s.environments.map((e) => ({
+          ...e,
+          variables: e.variables.map((v) => (v.secret ? { ...v, value: "" } : v)),
+        })),
         activeEnvId: s.activeEnvId,
         history: s.history,
         settings: s.settings,
