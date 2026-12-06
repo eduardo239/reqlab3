@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Check, Languages, Palette, RotateCcw, Rows3, Settings, SquareRoundCorner } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { Check, Download, Languages, Loader2, Palette, RefreshCw, RotateCcw, Rows3, Settings, SquareRoundCorner } from "lucide-react";
+import { checkForUpdate, installUpdate, useUpdater } from "../lib/updater";
 import { useStore } from "../store";
 import { LANGUAGES, useT } from "../i18n";
 import { cx } from "../lib/util";
@@ -45,6 +47,22 @@ export function SettingsPage() {
   const setSettings = useStore((s) => s.setSettings);
   const resetData = useStore((s) => s.resetData);
   const isPreset = ACCENTS.some((a) => a.value === settings.accent);
+  const up = useUpdater();
+  const busy = up.status === "checking" || up.status === "downloading" || up.status === "installing";
+  const updateHint =
+    up.status === "checking"
+      ? t("updateChecking")
+      : up.status === "none"
+        ? t("updateNone", { version: up.appVersion })
+        : up.status === "available"
+          ? t("updateAvailable", { version: up.version ?? "" })
+          : up.status === "downloading"
+            ? t("updateDownloading", { p: up.progress ?? 0 })
+            : up.status === "installing"
+              ? t("updateInstalling")
+              : up.status === "error"
+                ? t("updateError", { msg: up.error ?? "" })
+                : t("updateCurrent", { version: up.appVersion || "—" });
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto px-9 pt-8 pb-10 compact:pt-5">
@@ -137,6 +155,28 @@ export function SettingsPage() {
               </div>
             </Row>
           </Section>
+
+          {isTauri() && (
+            <Section title={t("updates")}>
+              <Row icon={<RefreshCw size={16} />} title={t("autoUpdate")} hint={t("autoUpdateHint")}>
+                <div className="flex items-center gap-3">
+                  <span className="text-[12.5px] text-muted">{settings.autoUpdate ? t("on") : t("off")}</span>
+                  <Switch checked={settings.autoUpdate} onChange={(autoUpdate) => setSettings({ autoUpdate })} />
+                </div>
+              </Row>
+              <Row icon={<Download size={16} />} title={t("updateNow")} hint={updateHint}>
+                {up.status === "available" ? (
+                  <button className="btn-accent h-9" onClick={installUpdate}>
+                    <Download size={14} /> {t("updateInstall")}
+                  </button>
+                ) : (
+                  <button className="btn" disabled={busy} onClick={() => checkForUpdate(false)}>
+                    {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {t("updateCheck")}
+                  </button>
+                )}
+              </Row>
+            </Section>
+          )}
 
           <Section title={t("data")}>
             <Row icon={<RotateCcw size={16} />} title={t("resetData")} hint={t("resetDataHint")}>

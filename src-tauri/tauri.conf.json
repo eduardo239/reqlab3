@@ -65,6 +65,22 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true,
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "10.15"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ4QjkyNTk1RDNFRDA3MUYKUldRZkIrM1RsU1c1U0J1ak9jTjd6WWN1U1RjY25BN3ZZTTVuM0syaUd5UEMwZ1ZWZ3lUZXFzUFoK",
+      "endpoints": [
+        "https://github.com/eduardo239/reqlab3/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

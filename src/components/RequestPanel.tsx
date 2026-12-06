@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { Check, ChevronDown, FileUp, Info, SquareTerminal, Wand2, X } from "lucide-react";
+import { ChevronDown, Code2, FileUp, Info, Wand2, X } from "lucide-react";
 import { useRequest, useStore } from "../store";
 import { BODY_TYPES, type AuthType, type BodyType, type RequestItem } from "../types";
 import { baseName, cx, prettyJson } from "../lib/util";
-import { CONTENT_TYPES, hasBody, toCurl } from "../lib/http";
+import { CONTENT_TYPES, hasBody } from "../lib/http";
 import { pickFile } from "../lib/native";
 import { KeyValueTable } from "./KeyValueTable";
 import { CodeView } from "./CodeView";
-import { Dropdown, MenuItem, StepChip, Tab, useCopy } from "./ui";
+import { Dropdown, MenuItem, StepChip, Tab } from "./ui";
+import { CodeDialog } from "./CodeDialog";
 import { useT, type TKey } from "../i18n";
 
 const BODY_LABEL: Record<BodyType, TKey> = {
@@ -140,10 +141,9 @@ type TabId = "params" | "headers" | "body" | "auth";
 export function RequestPanel({ id }: { id: string }) {
   const req = useRequest(id)!;
   const update = useStore((s) => s.updateDraft);
-  const vars = useStore((s) => s.activeEnv().variables);
+  const [showCode, setShowCode] = useState(false);
   const t = useT();
   const [tab, setTab] = useState<TabId>("params");
-  const { copied, copy } = useCopy();
   const noBody = req.method === "GET" || req.method === "HEAD";
 
   const field = "h-9 w-full rounded-lg border border-line-strong bg-panel-2 px-3 font-mono text-[13px] outline-none focus:border-accent/60";
@@ -154,13 +154,14 @@ export function RequestPanel({ id }: { id: string }) {
         <StepChip n="01" />
         <h2 className="text-[17px] compact:text-[15px] font-semibold">{t("request")}</h2>
         <button
-          onClick={() => copy(toCurl(req, vars))}
+          onClick={() => setShowCode(true)}
           className="ml-auto flex items-center gap-1.5 text-[12.5px] text-muted hover:text-accent-soft"
+          title={t("codeTitle")}
         >
-          {copied ? <Check size={14} className="text-accent-soft" /> : <SquareTerminal size={14} />}
-          {copied ? t("copied") : t("copyCurl")}
+          <Code2 size={14} /> {t("code")}
         </button>
       </div>
+      {showCode && <CodeDialog req={req} onClose={() => setShowCode(false)} />}
 
       <div className="flex h-[52px] compact:h-10 shrink-0 items-center gap-1.5 border-b border-line px-5 compact:px-4">
         <Tab active={tab === "params"} onClick={() => setTab("params")} count={req.params.filter((p) => p.enabled).length}>

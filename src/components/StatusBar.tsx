@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { Keyboard, SquareTerminal } from "lucide-react";
+import { Download, Keyboard, Loader2, SquareTerminal } from "lucide-react";
+import { installUpdate, useUpdater } from "../lib/updater";
 import { useStore } from "../store";
 import { cx } from "../lib/util";
 import { Modal } from "./ui";
@@ -24,6 +25,7 @@ export function StatusBar() {
   const s = useStore();
   const t = useT();
   const [open, setOpen] = useState(false);
+  const up = useUpdater();
   const id = s.activeTabId;
   const loading = id ? s.loading[id] : false;
   const res = id ? s.responses[id] : undefined;
@@ -52,6 +54,24 @@ export function StatusBar() {
           </button>
         </>
       )}
+      {(up.status === "available" || up.status === "downloading" || up.status === "installing") && (
+        <>
+          <span className="text-dim">·</span>
+          <button
+            onClick={() => up.status === "available" && installUpdate()}
+            disabled={up.status !== "available"}
+            title={t("updateInstallTitle")}
+            className="flex items-center gap-1.5 text-accent-soft hover:underline disabled:no-underline"
+          >
+            {up.status === "available" ? <Download size={13} /> : <Loader2 size={13} className="animate-spin" />}
+            {up.status === "available"
+              ? t("updateAvailable", { version: up.version ?? "" })
+              : up.status === "installing"
+                ? t("updateInstalling")
+                : t("updateDownloading", { p: up.progress ?? 0 })}
+          </button>
+        </>
+      )}
       {isTauri() && (
         <button
           onClick={() => s.setTerminalOpen(!s.terminalOpen)}
@@ -64,7 +84,7 @@ export function StatusBar() {
       <button onClick={() => setOpen(true)} className={cx("flex items-center gap-2 hover:text-fg", isTauri() ? "ml-4" : "ml-auto")}>
         <Keyboard size={14} /> {t("shortcuts")}
       </button>
-      <span className="ml-3 text-dim">v0.1.0</span>
+      {up.appVersion && <span className="ml-3 text-dim">v{up.appVersion}</span>}
 
       {open && (
         <Modal title={t("shortcutsTitle")} onClose={() => setOpen(false)}>

@@ -5,6 +5,7 @@ import { DEFAULT_WORKSPACE_ID, seedCollections, seedEnvironments, seedRequests, 
 import { CancelledError, FileInBrowserError, InvalidUrlError, REQUEST_TIMEOUT_S, cancelRequest, sendRequest } from "./lib/http";
 import { EMPTY_BODY, kv, uid } from "./lib/util";
 import type { ImportResult } from "./lib/importers";
+import type { CodeLang } from "./lib/codegen";
 import { translate, type Language } from "./i18n";
 
 export interface Settings {
@@ -12,9 +13,13 @@ export interface Settings {
   rounded: boolean;
   accent: string;
   language: Language;
+  /** Última linguagem escolhida em "Código". */
+  codeLang: CodeLang;
+  /** Procura versões novas ao abrir o app (e a cada 6 h). */
+  autoUpdate: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { compact: false, rounded: true, accent: "#22c55e", language: "en" };
+export const DEFAULT_SETTINGS: Settings = { compact: false, rounded: true, accent: "#22c55e", language: "en", codeLang: "curl", autoUpdate: true };
 
 export type View = "requests" | "settings" | "workspace" | "docs";
 

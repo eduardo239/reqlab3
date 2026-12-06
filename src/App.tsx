@@ -15,6 +15,7 @@ import { LogoMark } from "./components/ui";
 import { useT } from "./i18n";
 import { useWorkspaceSync } from "./lib/workspaceSync";
 import { useSecretsSync } from "./lib/secrets";
+import { useAutoUpdate } from "./lib/updater";
 import { ContextMenu, useMenu } from "./components/ContextMenu";
 
 /** Aplica as Configurações no <html>: densidade, cor de destaque e idioma. */
@@ -133,6 +134,7 @@ export default function App() {
   useApplySettings();
   useWorkspaceSync();
   useSecretsSync();
+  useAutoUpdate();
 
   return (
     <div className="flex h-full">

@@ -1,7 +1,12 @@
-# Gera os instaladores do Windows e do Linux e cria uma release em rascunho com todos anexados.
+# Gera os instaladores do Windows, Linux e macOS e cria uma release em rascunho com todos anexados.
 #
 #   Windows: .msi e -setup.exe
 #   Linux:   .deb (Debian/Ubuntu/Mint), .rpm (Fedora/RHEL/openSUSE) e .AppImage (qualquer distro)
+#   macOS:   .dmg universal (Apple Silicon + Intel)
+#
+# Atualização automática: cada pacote é assinado com a chave do updater e o tauri-action junta
+# tudo em latest.json. O app só enxerga a versão nova depois que o rascunho é publicado.
+# Secrets necessários: TAURI_SIGNING_PRIVATE_KEY (e TAURI_SIGNING_PRIVATE_KEY_PASSWORD, se a chave tiver senha).
 #
 # Como usar:
 #   1. Atualize "version" em src-tauri/tauri.conf.json (e em package.json e src-tauri/Cargo.toml).
@@ -42,6 +47,16 @@ jobs:
             exit 1
           fi
 
+      # Sem a chave, o build falha só no fim (createUpdaterArtifacts exige assinatura).
+      - name: Check updater signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Configure o secret TAURI_SIGNING_PRIVATE_KEY (chave privada do updater) em Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+
       - name: Create (or reuse) draft release
         id: release
         uses: actions/github-script@v7
@@ -72,6 +87,17 @@ jobs:
                 "- **ReqLab_*_amd64.deb**: Debian, Ubuntu, Mint, Pop!_OS — `sudo apt install ./ReqLab_*_amd64.deb`",
                 "- **ReqLab-*.x86_64.rpm**: Fedora, RHEL, openSUSE — `sudo dnf install ./ReqLab-*.x86_64.rpm`",
                 "- **ReqLab_*_amd64.AppImage**: qualquer distribuição, sem instalar — `chmod +x ReqLab_*.AppImage && ./ReqLab_*.AppImage`",
+                "",
+                "### macOS (Apple Silicon e Intel)",
+                "- **ReqLab_*_universal.dmg**: abra e arraste o ReqLab para Aplicativos",
+                "",
+                "> O app não é notarizado pela Apple. Na primeira vez, o macOS bloqueia a abertura: vá em",
+                "> **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim**",
+                "> (ou rode `xattr -dr com.apple.quarantine /Applications/ReqLab.app`).",
+                "",
+                "### Atualização automática",
+                "Instalações a partir da v0.4.0 avisam quando há versão nova e se atualizam sozinhas",
+                "(Windows, macOS e AppImage no Linux).",
               ].join("\n"),
             });
             return data.id;
@@ -85,11 +111,16 @@ jobs:
         include:
           - name: Windows installers
             os: windows-latest
-            bundles: msi,nsis
+            args: --bundles msi,nsis
           # ubuntu-22.04 (glibc 2.35) para os pacotes rodarem também em distros um pouco mais antigas.
           - name: Linux packages
             os: ubuntu-22.04
-            bundles: deb,rpm,appimage
+            args: --bundles deb,rpm,appimage
+          # Binário universal: um único .dmg roda em Apple Silicon e Intel.
+          - name: macOS app
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -115,6 +146,8 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -127,6 +160,13 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Assina os pacotes do updater (.sig); a chave pública fica em src-tauri/tauri.conf.json.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: --bundles ${{ matrix.bundles }}
+          args: ${{ matrix.args }}
+          # latest.json: cada job acrescenta a sua plataforma ao arquivo da release.
+          includeUpdaterJson: true
+          # No Windows, a atualização usa o instalador NSIS (-setup.exe).
+          updaterJsonPreferNsis: true

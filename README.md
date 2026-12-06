@@ -27,8 +27,11 @@ release em **rascunho** com todos anexados:
 | --- | --- |
 | Windows | `.msi` e `-setup.exe` |
 | Linux (x64) | `.deb` (Debian/Ubuntu/Mint), `.rpm` (Fedora/RHEL/openSUSE) e `.AppImage` (qualquer distro) |
+| macOS | `.dmg` universal (Apple Silicon e Intel) |
 
 Os pacotes Linux são gerados no Ubuntu 22.04, para rodarem também em distribuições um pouco mais antigas.
+O app do macOS tem só assinatura ad-hoc (não é notarizado): na primeira abertura é preciso liberar em
+**Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
 
 1. Atualize a versão em `src-tauri/tauri.conf.json`, `package.json` e `src-tauri/Cargo.toml`.
 2. Faça commit na `main` e envie uma tag com a mesma versão:
@@ -43,7 +46,26 @@ git push origin v0.2.0
 
 3. Quando o workflow terminar, revise o rascunho em **Releases** e clique em **Publish release**.
 
-O workflow falha logo no início se a tag não bater com a versão do `tauri.conf.json`.
+O workflow falha logo no início se a tag não bater com a versão do `tauri.conf.json` ou se o secret
+da chave do updater não estiver configurado.
+
+### Atualização automática
+
+O app usa o [tauri-plugin-updater](https://v2.tauri.app/plugin/updater/): ao abrir (e a cada 6 horas)
+lê `latest.json` da **última release publicada** e oferece a versão nova na barra de status e em
+**Configurações → Atualizações**. Rascunhos não contam, então nada chega aos usuários antes do
+**Publish release**.
+
+Os pacotes de atualização são assinados. A chave pública fica em `src-tauri/tauri.conf.json`
+(`plugins.updater.pubkey`) e a privada **nunca** vai para o repositório:
+
+- secret `TAURI_SIGNING_PRIVATE_KEY` no GitHub: conteúdo do arquivo da chave privada;
+- secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: só se a chave tiver senha.
+
+> Guarde um backup da chave privada. Sem ela não dá para assinar novas versões, e quem já instalou
+> o app deixa de receber atualizações (seria preciso reinstalar manualmente).
+
+Para gerar um par novo: `npx tauri signer generate -w ~/.tauri/reqlab-updater.key` e troque a `pubkey`.
 
 ## Configurações
 

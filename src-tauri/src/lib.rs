@@ -223,6 +223,15 @@ async fn perform(req: HttpRequest) -> Result<HttpResponse, String> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // Atualização automática (só desktop): lê o latest.json da última release publicada.
+            #[cfg(desktop)]
+            {
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
+            Ok(())
+        })
         .manage(terminal::Terminals::default())
         .manage(InFlight::default())
         .invoke_handler(tauri::generate_handler![
