@@ -8,9 +8,9 @@
 # tudo em latest.json. O app só enxerga a versão nova depois que o rascunho é publicado.
 # Secrets necessários: TAURI_SIGNING_PRIVATE_KEY (e TAURI_SIGNING_PRIVATE_KEY_PASSWORD, se a chave tiver senha).
 #
-# Como usar:
-#   1. Atualize "version" em src-tauri/tauri.conf.json (e em package.json e src-tauri/Cargo.toml).
-#   2. Faça commit na main, depois:  git tag v0.2.0 && git push origin v0.2.0
+# Como usar (a versão fica só no package.json):
+#   1. Na main:  npm version 0.5.0 -m "Release v%s"   (atualiza Cargo.toml/Cargo.lock, commita e cria a tag)
+#   2. git push --follow-tags
 #   3. Revise o rascunho em Releases e clique em "Publish release".
 
 name: Release
@@ -40,12 +40,13 @@ jobs:
       # Evita publicar instaladores com nome/versão diferente da tag.
       - name: Check tag matches app version
         run: |
-          app_version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          app_version=$(node -p "require('./package.json').version")
           tag_version="${GITHUB_REF_NAME#v}"
           if [ "$app_version" != "$tag_version" ]; then
-            echo "::error::A tag $GITHUB_REF_NAME não bate com a versão $app_version de src-tauri/tauri.conf.json"
+            echo "::error::A tag $GITHUB_REF_NAME não bate com a versão $app_version do package.json"
             exit 1
           fi
+          node scripts/sync-version.mjs --check
 
       # Sem a chave, o build falha só no fim (createUpdaterArtifacts exige assinatura).
       - name: Check updater signing key

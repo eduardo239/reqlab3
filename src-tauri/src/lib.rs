@@ -114,13 +114,19 @@ pub struct HttpResponse {
     size: usize,
 }
 
+/// Versão do app (de package.json, via tauri.conf.json), preenchida no `setup`.
+static APP_VERSION: OnceLock<String> = OnceLock::new();
+
 fn client() -> Result<&'static reqwest::Client, String> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     if let Some(c) = CLIENT.get() {
         return Ok(c);
     }
     let c = reqwest::Client::builder()
-        .user_agent("ReqLab/0.1")
+        .user_agent(format!(
+            "ReqLab/{}",
+            APP_VERSION.get().map(String::as_str).unwrap_or(env!("CARGO_PKG_VERSION"))
+        ))
         .timeout(REQUEST_TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
         .build()
@@ -224,6 +230,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            let _ = APP_VERSION.set(app.package_info().version.to_string());
             // Atualização automática (só desktop): lê o latest.json da última release publicada.
             #[cfg(desktop)]
             {
@@ -255,4 +262,24 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mime_for;
+
+    /// A versão vem do package.json (tauri.conf.json aponta para ele) e precisa bater com o Cargo.toml.
+    #[test]
+    fn app_version_matches_cargo() {
+        let ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        assert_eq!(ctx.package_info().version.to_string(), env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn mime_by_extension() {
+        assert_eq!(mime_for("/tmp/photo.PNG"), "image/png");
+        assert_eq!(mime_for("C:\\docs\\report.pdf"), "application/pdf");
+        assert_eq!(mime_for("data.bin"), "application/octet-stream");
+        assert_eq!(mime_for("no-extension"), "application/octet-stream");
+    }
 }
