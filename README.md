@@ -18,43 +18,138 @@ Usa tema dark com destaques verdes em contornos e bordas.
 - As requisições HTTP saem pelo Rust via **reqwest** (`src-tauri/src/lib.rs`), sem CORS
 - **i18n** próprio (`src/i18n.ts`): inglês (padrão), português e espanhol
 
-## Publicar uma release
+## Publicar uma nova versão
 
-O workflow `.github/workflows/release.yml` compila os instaladores no GitHub Actions e cria uma
-release em **rascunho** com todos anexados:
+O workflow `.github/workflows/release.yml` roda quando uma tag `v*` chega ao GitHub. Ele compila os
+instaladores, assina os pacotes de atualização e cria uma release em **rascunho** com tudo anexado:
 
 | Sistema | Arquivos |
 | --- | --- |
 | Windows | `.msi` e `-setup.exe` |
 | Linux (x64) | `.deb` (Debian/Ubuntu/Mint), `.rpm` (Fedora/RHEL/openSUSE) e `.AppImage` (qualquer distro) |
 | macOS | `.dmg` universal (Apple Silicon e Intel) |
+| Atualização automática | `latest.json` e um `.sig` para cada pacote |
 
 Os pacotes Linux são gerados no Ubuntu 22.04, para rodarem também em distribuições um pouco mais antigas.
 O app do macOS tem só assinatura ad-hoc (não é notarizado): na primeira abertura é preciso liberar em
 **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim**.
 
-1. Atualize a versão em `src-tauri/tauri.conf.json`, `package.json` e `src-tauri/Cargo.toml`.
-2. Faça commit na `main` e envie uma tag com a mesma versão:
+### Onde fica a versão
+
+Só no **`package.json`**. O `src-tauri/tauri.conf.json` aponta para ele (`"version": "../package.json"`) e
+`scripts/sync-version.mjs` copia o número para `src-tauri/Cargo.toml` e `src-tauri/Cargo.lock`.
+Não edite a versão à mão nesses arquivos: use o `npm version` (passo 2), que faz tudo de uma vez.
+
+### Antes da primeira release (uma vez só)
+
+1. Cadastre a chave privada do updater como secret do repositório (**Settings → Secrets and variables →
+   Actions**), ou pelo terminal:
 
 ```bash
-git tag v0.2.0
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/reqlab-updater.key
+```
+
+2. Se a chave tiver senha, cadastre também `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Guarde um backup da chave privada fora do computador (veja [Atualização automática](#atualização-automática)).
+
+### Passo a passo
+
+**1. Atualize a `main` e confira o CI.** Tudo o que vai na versão já precisa estar mesclado, com o CI verde:
+
+```bash
+git checkout main
 ```
 
 ```bash
-git push origin v0.2.0
+git pull
 ```
 
-3. Quando o workflow terminar, revise o rascunho em **Releases** e clique em **Publish release**.
+```bash
+gh run list --branch main --limit 3
+```
 
-O workflow falha logo no início se a tag não bater com a versão do `tauri.conf.json` ou se o secret
-da chave do updater não estiver configurado.
+**2. Suba a versão.** O `npm version` atualiza `package.json`, `package-lock.json`, `Cargo.toml` e
+`Cargo.lock`, faz o commit `Release vX.Y.Z` e cria a tag `vX.Y.Z`. Use um número exato:
+
+```bash
+npm version 0.5.0 -m "Release v%s"
+```
+
+ou deixe o npm calcular a partir da versão atual (`patch` = 0.4.0 → 0.4.1, `minor` → 0.5.0, `major` → 1.0.0):
+
+```bash
+npm version minor -m "Release v%s"
+```
+
+**3. Envie o commit e a tag.** É o push da tag que dispara o workflow:
+
+```bash
+git push --follow-tags
+```
+
+**4. Acompanhe o build** (uns 15 a 25 minutos; Windows, Linux e macOS rodam em paralelo) na aba
+**Actions** ou pelo terminal:
+
+```bash
+gh run watch
+```
+
+**5. Revise o rascunho** em **Releases**: confira se estão todos os arquivos da tabela acima, escreva as
+notas da versão (o que mudou) e, se possível, instale e abra o app em pelo menos um sistema.
+
+**6. Publique** clicando em **Publish release**, ou:
+
+```bash
+gh release edit v0.5.0 --draft=false --latest
+```
+
+**7. Confira a atualização automática.** O endpoint que os apps instalados consultam deve responder com
+a versão nova:
+
+```bash
+curl -sL https://github.com/eduardo239/reqlab3/releases/latest/download/latest.json
+```
+
+Em até 6 horas (ou ao abrir o app) quem está numa versão anterior recebe o aviso na barra de status.
+
+### Se algo der errado
+
+- **O workflow falhou logo no início:** a tag não bate com a versão do `package.json`, a versão está
+  diferente no `Cargo.toml`/`Cargo.lock`, ou falta o secret da chave do updater. A mensagem de erro diz qual.
+- **Um dos builds falhou** (ex.: só o macOS): corrija se for preciso e rode de novo só os jobs que falharam.
+  O workflow reaproveita o rascunho existente em vez de criar outro:
+
+```bash
+gh run rerun --failed
+```
+
+- **A tag foi criada no commit errado (ainda sem publicar):** apague a tag local e a remota, corrija e crie de novo:
+
+```bash
+git tag -d v0.5.0
+```
+
+```bash
+git push origin :refs/tags/v0.5.0
+```
+
+```bash
+git tag v0.5.0
+```
+
+```bash
+git push origin v0.5.0
+```
+
+- **Uma versão já publicada tem problema:** não reaproveite o número. Corrija na `main` e publique a
+  próxima (`npm version patch`). Os apps instalados só atualizam para versões maiores que a deles.
 
 ### Atualização automática
 
 O app usa o [tauri-plugin-updater](https://v2.tauri.app/plugin/updater/): ao abrir (e a cada 6 horas)
 lê `latest.json` da **última release publicada** e oferece a versão nova na barra de status e em
 **Configurações → Atualizações**. Rascunhos não contam, então nada chega aos usuários antes do
-**Publish release**.
+**Publish release**. Funciona no Windows, no macOS e no Linux (AppImage, `.deb` e `.rpm`).
 
 Os pacotes de atualização são assinados. A chave pública fica em `src-tauri/tauri.conf.json`
 (`plugins.updater.pubkey`) e a privada **nunca** vai para o repositório:
@@ -62,10 +157,20 @@ Os pacotes de atualização são assinados. A chave pública fica em `src-tauri/
 - secret `TAURI_SIGNING_PRIVATE_KEY` no GitHub: conteúdo do arquivo da chave privada;
 - secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: só se a chave tiver senha.
 
-> Guarde um backup da chave privada. Sem ela não dá para assinar novas versões, e quem já instalou
-> o app deixa de receber atualizações (seria preciso reinstalar manualmente).
+> Guarde um backup da chave privada (por exemplo, num gerenciador de senhas). Sem ela não dá para
+> assinar novas versões, e quem já instalou o app deixa de receber atualizações (seria preciso
+> reinstalar manualmente). O secret do GitHub não serve de backup: ele não pode ser lido de volta.
 
-Para gerar um par novo: `npx tauri signer generate -w ~/.tauri/reqlab-updater.key` e troque a `pubkey`.
+Para gerar um par novo: `npx tauri signer generate -w ~/.tauri/reqlab-updater.key` e troque a `pubkey`
+(só faça isso se a chave antiga foi perdida ou vazou: os apps já instalados não aceitarão pacotes da chave nova).
+
+## CI
+
+Todo pull request (e todo push na `main`) roda `.github/workflows/ci.yml`:
+
+- `npm run version:check`: versão igual em `package.json`, `Cargo.toml` e `Cargo.lock`;
+- `npm run build` (TypeScript + Vite) e `npm test` (Vitest, em `src/lib/*.test.ts`);
+- `cargo clippy -D warnings` e `cargo test` em Linux, Windows e macOS.
 
 ## Configurações
 
@@ -149,5 +254,10 @@ src/
   components/             Sidebar, TopBar, RequestHeader, RequestPanel, ResponsePanel, SettingsPage…
 src-tauri/
   src/lib.rs              comando `send_request` (reqwest)
-  tauri.conf.json         janela 1440×900 sem decorações
+  tauri.conf.json         janela 1440×900 sem decorações; versão lida do package.json
+scripts/
+  sync-version.mjs        copia a versão do package.json para Cargo.toml/Cargo.lock (`--check` só confere)
+.github/workflows/
+  ci.yml                  verificações de cada pull request
+  release.yml             instaladores + release em rascunho a cada tag `v*`
 ```

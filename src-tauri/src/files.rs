@@ -258,7 +258,10 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!((files[0].name.as_str(), files[0].content.as_str()), ("a.json", "1"));
         assert!(sync(&dir, vec![f("../evil.json", "x")], vec![], false).is_err());
-        assert_eq!(collections_dir("/definitely/not/here").unwrap_err(), "folder_missing");
+        // Caminho absoluto que não existe (montado a partir do temp para valer também no Windows).
+        let missing = root.join("definitely-not-here");
+        assert_eq!(collections_dir(missing.to_str().unwrap()).unwrap_err(), "folder_missing");
+        assert_eq!(collections_dir("relative/path").unwrap_err(), "invalid_path");
         std::fs::remove_dir_all(&root).unwrap();
     }
 }
