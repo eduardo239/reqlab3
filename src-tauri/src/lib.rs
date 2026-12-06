@@ -269,10 +269,14 @@ mod tests {
     use super::mime_for;
 
     /// A versão vem do package.json (tauri.conf.json aponta para ele) e precisa bater com o Cargo.toml.
+    /// Lê os arquivos direto: chamar `generate_context!()` de novo aqui duplica o símbolo do
+    /// Info.plist no macOS.
     #[test]
-    fn app_version_matches_cargo() {
-        let ctx: tauri::Context<tauri::Wry> = tauri::generate_context!();
-        assert_eq!(ctx.package_info().version.to_string(), env!("CARGO_PKG_VERSION"));
+    fn version_lives_in_package_json() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["version"], "../package.json");
+        let pkg: serde_json::Value = serde_json::from_str(include_str!("../../package.json")).unwrap();
+        assert_eq!(pkg["version"], env!("CARGO_PKG_VERSION"));
     }
 
     #[test]
