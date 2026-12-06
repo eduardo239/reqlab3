@@ -8,7 +8,15 @@ export interface KV {
   key: string;
   value: string;
   description: string;
+  /** Só no corpo multipart: "file" indica que `value` é o caminho de um arquivo local. */
+  type?: "text" | "file";
+  /** Só em variáveis de ambiente: o valor fica no cofre de senhas do sistema, não nos dados do app. */
+  secret?: boolean;
 }
+
+export type BodyType = "none" | "json" | "text" | "xml" | "form" | "multipart" | "binary";
+
+export const BODY_TYPES: BodyType[] = ["none", "json", "text", "xml", "form", "multipart", "binary"];
 
 export type AuthType = "none" | "bearer" | "basic";
 
@@ -28,7 +36,15 @@ export interface RequestItem {
   url: string;
   params: KV[];
   headers: KV[];
+  /** Corpo em texto (usado por json, text e xml). */
   body: string;
+  bodyType: BodyType;
+  /** Campos do corpo x-www-form-urlencoded. */
+  form: KV[];
+  /** Campos do corpo multipart/form-data (texto ou arquivo). */
+  multipart: KV[];
+  /** Caminho do arquivo enviado como corpo binário. */
+  bodyFile: string;
   auth: Auth;
 }
 

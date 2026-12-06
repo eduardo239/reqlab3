@@ -1,10 +1,11 @@
 import { forwardRef, useState } from "react";
-import { BookOpen, Briefcase, Check, ChevronDown, FolderGit2, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { BookOpen, Briefcase, Check, ChevronDown, FileDown, FolderGit2, ChevronRight, Copy, Folder, FolderOpen, History, Pencil, Plus, Search, Settings, Trash2 } from "lucide-react";
 import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useT } from "../i18n";
 import { useStore } from "../store";
 import { cx, timeAgo } from "../lib/util";
 import { Dropdown, LogoMark, MenuItem, MethodLabel } from "./ui";
+import { ImportDialog } from "./ImportDialog";
 
 function Logo() {
   return (
@@ -19,6 +20,7 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
   const s = useStore();
   const t = useT();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
   const menu = useMenu();
   const isRenaming = (kind: "item" | "collection", id: string) => menu.renaming?.kind === kind && menu.renaming.id === id;
 
@@ -133,10 +135,16 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
 
       <div className="flex items-center justify-between px-5 pt-5 compact:pt-3 pb-2">
         <span className="text-[11px] font-medium tracking-[0.14em] text-muted">{t("collections")}</span>
-        <button onClick={s.addCollection} className="text-muted hover:text-accent-soft" title={t("newCollection")}>
-          <Plus size={16} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setImporting(true)} className="text-muted hover:text-accent-soft" title={t("importTitle")}>
+            <FileDown size={15} />
+          </button>
+          <button onClick={s.addCollection} className="text-muted hover:text-accent-soft" title={t("newCollection")}>
+            <Plus size={16} />
+          </button>
+        </div>
       </div>
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {s.collections.filter((c) => c.workspaceId === ws.id).map((c) => {
@@ -230,6 +238,11 @@ export const Sidebar = forwardRef<HTMLInputElement>(function Sidebar(_, searchRe
         {!q && !s.collections.some((c) => c.workspaceId === ws.id) && (
           <button onClick={s.addCollection} className="flex w-full items-center gap-2 px-2 py-2 text-left text-[12px] text-dim hover:text-accent-soft">
             <Plus size={13} /> {t("noCollections")}
+          </button>
+        )}
+        {!q && !s.collections.some((c) => c.workspaceId === ws.id) && (
+          <button onClick={() => setImporting(true)} className="flex w-full items-center gap-2 px-2 py-2 text-left text-[12px] text-dim hover:text-accent-soft">
+            <FileDown size={13} /> {t("importTitle")}
           </button>
         )}
       </nav>

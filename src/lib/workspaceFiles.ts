@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Auth, Collection, KV, Method, RequestItem } from "../types";
-import { METHODS } from "../types";
+import type { Auth, BodyType, Collection, KV, Method, RequestItem } from "../types";
+import { BODY_TYPES, METHODS } from "../types";
 import { uid } from "./util";
 
 // Cada coleção vira `<pasta do workspace>/reqlab/collections/<nome>.json` (ver src-tauri/src/files.rs).
@@ -60,7 +60,11 @@ export function buildFiles(collections: Collection[], requests: RequestItem[], w
             url: r.url,
             params: r.params,
             headers: sanitizeHeaders(r.headers),
+            bodyType: r.bodyType,
             body: r.body,
+            form: r.form,
+            multipart: r.multipart,
+            bodyFile: r.bodyFile,
             auth: sanitizeAuth(r.auth),
           })),
       };
@@ -80,6 +84,7 @@ function parseKV(rows: unknown): KV[] {
       key: str(r.key),
       value: str(r.value),
       description: str(r.description),
+      ...(r.type === "file" ? { type: "file" as const } : {}),
     }));
 }
 
@@ -120,6 +125,11 @@ export function parseFiles(files: CollectionFile[], workspaceId: string) {
         params: parseKV(r.params),
         headers: parseKV(r.headers),
         body: str(r.body),
+        // Arquivos sem bodyType são de antes dos tipos de corpo: eram enviados como JSON.
+        bodyType: BODY_TYPES.includes(r.bodyType as BodyType) ? (r.bodyType as BodyType) : "json",
+        form: parseKV(r.form),
+        multipart: parseKV(r.multipart),
+        bodyFile: str(r.bodyFile),
         auth: { type: authType, token: str(a.token), username: str(a.username), password: str(a.password) },
       });
     }

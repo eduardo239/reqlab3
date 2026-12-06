@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { ChevronDown, ChevronRight, Copy, Folder, Loader2, MoreHorizontal, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Folder, Loader2, MoreHorizontal, Save, Send, Trash2, Undo2, X } from "lucide-react";
+import { parseCurl } from "../lib/importers";
 import { useRequest, useStore } from "../store";
 import { METHODS, type KV, type RequestItem } from "../types";
 import { cx, kv } from "../lib/util";
@@ -63,6 +64,18 @@ function UrlInput({ req, vars }: { req: RequestItem; vars: KV[] }) {
         spellCheck={false}
         onChange={(e) => update(req.id, { url: e.target.value })}
         onBlur={(e) => commit(e.target.value)}
+        onPaste={(e) => {
+          // Colar um comando cURL preenche a requisição inteira (método, URL, cabeçalhos, corpo, auth).
+          const text = e.clipboardData.getData("text");
+          if (!/^\s*curl[\s^]/i.test(text)) return;
+          try {
+            const { name: _name, description: _d, ...parsed } = parseCurl(text);
+            e.preventDefault();
+            update(req.id, parsed);
+          } catch {
+            /* não deu para interpretar: cola como texto */
+          }
+        }}
         onScroll={(e) => mirror.current && (mirror.current.scrollLeft = e.currentTarget.scrollLeft)}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
@@ -187,10 +200,26 @@ export function RequestHeader({ id }: { id: string }) {
 
         <UrlInput req={req} vars={vars} />
 
-        <button className="btn-accent h-10 compact:h-8" onClick={() => s.send(id)} disabled={loading} title={t("sendTitle")}>
-          {loading ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-          {loading ? t("sending") : t("send")}
-          <span className="rounded-sm border border-accent/40 px-1.5 py-px font-mono text-[10px] text-accent-soft/80">Ctrl ↵</span>
+        <button
+          className="group btn-accent h-10 compact:h-8"
+          onClick={() => (loading ? s.cancel(id) : s.send(id))}
+          title={loading ? t("cancelTitle") : t("sendTitle")}
+        >
+          {loading ? (
+            <>
+              <Loader2 size={16} className="animate-spin group-hover:hidden" />
+              <X size={16} className="hidden group-hover:block" />
+              {t("cancel")}
+            </>
+          ) : (
+            <>
+              <Send size={16} />
+              {t("send")}
+            </>
+          )}
+          <span className="rounded-sm border border-accent/40 px-1.5 py-px font-mono text-[10px] text-accent-soft/80">
+            {loading ? "Esc" : "Ctrl ↵"}
+          </span>
         </button>
       </div>
     </div>

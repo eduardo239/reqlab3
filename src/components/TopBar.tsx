@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ChevronDown, Copy, CopyX, Minus, Pencil, Plus, SaveAll, Settings2, Square, X } from "lucide-react";
+import { AlertTriangle, ChevronDown, Copy, CopyX, Lock, Minus, Pencil, Plus, SaveAll, Settings2, Square, X } from "lucide-react";
 import { InlineRename, useMenu, type MenuEntry } from "./ContextMenu";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
@@ -182,7 +182,18 @@ export function TopBar() {
             onChange={(variables) => s.updateEnv(env.id, { variables })}
             addLabel={t("addVariable")}
             keyPlaceholder={t("namePh")}
+            allowSecret
           />
+          <p className="mt-4 flex items-start gap-2 text-[12.5px] text-muted">
+            <Lock size={13} className="mt-0.5 shrink-0 text-dim" />
+            {t("secretHint")}
+          </p>
+          {s.secretsStatus === "unavailable" && (
+            <p className="mt-2 flex items-start gap-2 text-[12.5px] text-amber-400">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              {t("secretUnavailable")}
+            </p>
+          )}
         </Modal>
       )}
     </header>

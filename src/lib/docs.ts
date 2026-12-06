@@ -2,6 +2,7 @@ import type { Auth, Collection, Environment, KV, Method, RequestItem } from "../
 import type { Language } from "../i18n";
 import { isVarRef, sanitizeAuth, sanitizeHeaders, slug } from "./workspaceFiles";
 import { prettyJson } from "./util";
+import { CONTENT_TYPES, curlBodyArgs, hasBody } from "./http";
 import logoMark from "../assets/logo-mark.png?inline";
 
 // Documentação de um workspace, gerada a partir das requisições SALVAS (sem data: o conteúdo
@@ -49,9 +50,23 @@ export interface DocModel {
 }
 
 const SECRET_VAR = /token|secret|pass|pwd|key|auth|cookie|session|credential/i;
-const HAS_BODY = (m: Method) => m !== "GET" && m !== "HEAD";
+/** Corpo como texto para exibir: o próprio texto, ou os campos de formulário um por linha. */
+function bodyText(r: RequestItem): string | null {
+  if (!hasBody(r)) return null;
+  const rows = (kvs: KV[]) => kvs.filter((f) => f.enabled && f.key);
+  switch (r.bodyType) {
+    case "form":
+      return rows(r.form).map((f) => `${f.key}=${f.value}`).join("\n");
+    case "multipart":
+      return rows(r.multipart).map((f) => `${f.key}: ${f.type === "file" ? `@${f.value}` : f.value}`).join("\n");
+    case "binary":
+      return `@${r.bodyFile}`;
+    default:
+      return r.body;
+  }
+}
 
-function docCurl(r: { method: Method; url: string; params: KV[]; headers: KV[]; auth: Auth; body: string | null }) {
+function docCurl(r: RequestItem) {
   const q = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
   const qs = r.params
     .filter((p) => p.enabled && p.key)
@@ -65,10 +80,9 @@ function docCurl(r: { method: Method; url: string; params: KV[]; headers: KV[]; 
   if (r.auth.type === "bearer" && !has("authorization")) parts.push(`  -H ${q(`Authorization: Bearer ${r.auth.token || "<token>"}`)}`);
   if (r.auth.type === "basic" && !has("authorization"))
     parts.push(`  -u ${q(`${r.auth.username || "<user>"}:${r.auth.password || "<password>"}`)}`);
-  if (r.body) {
-    if (!has("content-type")) parts.push(`  -H 'Content-Type: application/json'`);
-    parts.push(`  --data ${q(r.body)}`);
-  }
+  const contentType = CONTENT_TYPES[r.bodyType];
+  if (contentType && hasBody(r) && !has("content-type")) parts.push(`  -H ${q(`Content-Type: ${contentType}`)}`);
+  for (const arg of curlBodyArgs(r)) parts.push(`  ${arg}`);
   return parts.join(" \\\n");
 }
 
@@ -99,12 +113,14 @@ export function buildDocModel(
         usedFiles.add(base);
         const headers = sanitizeHeaders(r.headers);
         const auth = sanitizeAuth(r.auth);
-        const rawBody = HAS_BODY(r.method) && r.body.trim() ? r.body : null;
-        const pretty = rawBody ? prettyJson(rawBody) : null;
+        const rawBody = bodyText(r);
+        const pretty = rawBody && r.bodyType === "json" ? prettyJson(rawBody) : null;
         const body = pretty ?? rawBody;
         [r.url, body ?? "", auth.token, auth.username, auth.password].forEach(scan);
         [...r.params, ...headers].filter((x) => x.enabled).forEach((x) => (scan(x.key), scan(x.value)));
         const doc = { method: r.method, url: r.url, params: r.params, headers, auth, body };
+        // No cURL o JSON vai compactado, numa linha só.
+        const curlReq = { ...r, headers, auth, body: pretty ? JSON.stringify(JSON.parse(rawBody!)) : r.body };
         return {
           id: r.id,
           anchor: `${dir}--${base}`,
@@ -112,7 +128,7 @@ export function buildDocModel(
           name: r.name,
           description: r.description,
           bodyLang: pretty ? "json" : "text",
-          curl: docCurl({ ...doc, body: rawBody && pretty ? JSON.stringify(JSON.parse(rawBody)) : rawBody }),
+          curl: docCurl(curlReq),
           ...doc,
         };
       });
@@ -123,7 +139,7 @@ export function buildDocModel(
     const defs = environments
       .map((e) => ({ env: e.name, kv: e.variables.find((v) => v.key === name) }))
       .filter((d) => d.kv);
-    const secret = SECRET_VAR.test(name);
+    const secret = SECRET_VAR.test(name) || defs.some((d) => d.kv!.secret);
     return {
       name,
       description: defs.find((d) => d.kv!.description)?.kv!.description ?? "",

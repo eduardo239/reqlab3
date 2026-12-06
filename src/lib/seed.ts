@@ -1,5 +1,5 @@
 import type { Auth, Collection, Environment, Method, RequestItem, Workspace } from "../types";
-import { kv } from "./util";
+import { EMPTY_BODY, kv } from "./util";
 
 // Exemplos baseados na Fake Store API — https://fakestoreapi.com/docs
 
@@ -15,7 +15,7 @@ function req(
   description: string,
   extra: Partial<RequestItem> = {},
 ): RequestItem {
-  return { id, collectionId, method, name, url, description, params: [], headers: [], body: "", auth: noAuth, ...extra };
+  return { id, collectionId, method, name, url, description, params: [], headers: [], ...EMPTY_BODY, auth: noAuth, ...extra };
 }
 
 export const DEFAULT_WORKSPACE_ID = "default";
@@ -76,7 +76,7 @@ export const seedEnvironments = (): Environment[] => [
     name: "Sandbox",
     variables: [
       kv("base_url", "https://fakestoreapi.com", "Base URL"),
-      kv("token", "", "Paste the token returned by Login"),
+      { ...kv("token", "", "Paste the token returned by Login"), secret: true },
     ],
   },
   {
@@ -84,7 +84,7 @@ export const seedEnvironments = (): Environment[] => [
     name: "Production",
     variables: [
       kv("base_url", "https://fakestoreapi.com", "Base URL"),
-      kv("token", "", "Paste the token returned by Login"),
+      { ...kv("token", "", "Paste the token returned by Login"), secret: true },
     ],
   },
 ];

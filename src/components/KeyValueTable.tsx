@@ -1,6 +1,8 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Eye, EyeOff, FileUp, Lock, LockOpen, Paperclip, Plus, Trash2, Type } from "lucide-react";
+import { pickFile } from "../lib/native";
 import type { KV } from "../types";
-import { cx, kv } from "../lib/util";
+import { baseName, cx, kv } from "../lib/util";
 import { useT } from "../i18n";
 
 interface Props {
@@ -9,6 +11,10 @@ interface Props {
   addLabel: string;
   showDescription?: boolean;
   keyPlaceholder?: string;
+  /** Permite trocar o valor de cada linha por um arquivo local (multipart). */
+  allowFiles?: boolean;
+  /** Permite marcar cada linha como secreta (valor mascarado; variáveis de ambiente). */
+  allowSecret?: boolean;
 }
 
 function Check({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
@@ -31,8 +37,15 @@ function Check({ checked, onChange }: { checked: boolean; onChange: (v: boolean)
   );
 }
 
-export function KeyValueTable({ rows, onChange, addLabel, showDescription = true, keyPlaceholder }: Props) {
+export function KeyValueTable({ rows, onChange, addLabel, showDescription = true, keyPlaceholder, allowFiles, allowSecret }: Props) {
   const t = useT();
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const toggleReveal = (id: string) =>
+    setRevealed((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
   const update = (id: string, patch: Partial<KV>) => onChange(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const allOn = rows.length > 0 && rows.every((r) => r.enabled);
   const cols = showDescription ? "grid-cols-[40px_1fr_1fr_1.2fr_32px]" : "grid-cols-[40px_1fr_1.4fr_32px]";
@@ -61,7 +74,65 @@ export function KeyValueTable({ rows, onChange, addLabel, showDescription = true
           >
             <Check checked={r.enabled} onChange={(v) => update(r.id, { enabled: v })} />
             <input className={input} value={r.key} placeholder={keyPlaceholder ?? t("keyPh")} onChange={(e) => update(r.id, { key: e.target.value })} />
-            <input className={input} value={r.value} placeholder={t("valuePh")} onChange={(e) => update(r.id, { value: e.target.value })} />
+            {allowFiles ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  onClick={() => update(r.id, { type: r.type === "file" ? "text" : "file", value: "" })}
+                  className="shrink-0 text-dim hover:text-accent-soft"
+                  title={r.type === "file" ? t("switchToText") : t("switchToFile")}
+                >
+                  {r.type === "file" ? <Type size={14} /> : <Paperclip size={14} />}
+                </button>
+                {r.type === "file" ? (
+                  <button
+                    onClick={async () => {
+                      const path = await pickFile();
+                      if (path) update(r.id, { value: path });
+                    }}
+                    title={r.value || undefined}
+                    className={cx(
+                      "flex min-w-0 items-center gap-1.5 truncate font-mono text-[13px] hover:text-accent-soft",
+                      r.value ? "text-fg" : "text-dim",
+                    )}
+                  >
+                    <FileUp size={13} className="shrink-0" />
+                    <span className="truncate">{r.value ? baseName(r.value) : t("chooseFile")}</span>
+                  </button>
+                ) : (
+                  <input className={input} value={r.value} placeholder={t("valuePh")} onChange={(e) => update(r.id, { value: e.target.value })} />
+                )}
+              </div>
+            ) : allowSecret ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  onClick={() => update(r.id, { secret: !r.secret })}
+                  className={cx("shrink-0", r.secret ? "text-accent-soft" : "text-dim hover:text-accent-soft")}
+                  title={r.secret ? t("makePlain") : t("makeSecret")}
+                >
+                  {r.secret ? <Lock size={14} /> : <LockOpen size={14} />}
+                </button>
+                <input
+                  className={input}
+                  type={r.secret && !revealed.has(r.id) ? "password" : "text"}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={r.value}
+                  placeholder={t("valuePh")}
+                  onChange={(e) => update(r.id, { value: e.target.value })}
+                />
+                {r.secret && (
+                  <button
+                    onClick={() => toggleReveal(r.id)}
+                    className="shrink-0 text-dim hover:text-accent-soft"
+                    title={revealed.has(r.id) ? t("hideValue") : t("showValue")}
+                  >
+                    {revealed.has(r.id) ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <input className={input} value={r.value} placeholder={t("valuePh")} onChange={(e) => update(r.id, { value: e.target.value })} />
+            )}
             {showDescription && (
               <input
                 className={cx(input, "font-sans text-muted")}
